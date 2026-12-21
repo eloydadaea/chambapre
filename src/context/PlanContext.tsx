@@ -22,6 +22,7 @@ import {
   type PlanTier,
 } from '../types/freemium';
 import type { Internship } from '../types/internship';
+import { useAuth } from './AuthContext';
 
 const LOCAL_PLAN_KEY = 'chambapre_user_plan_v1';
 const LOCAL_DEV_PRO_KEY = 'chambapre_dev_pro_override';
@@ -155,6 +156,7 @@ interface PlanContextValue {
 const PlanContext = createContext<PlanContextValue | null>(null);
 
 export function PlanProvider({ children }: { children: ReactNode }) {
+  const { user: authUser } = useAuth();
   const [planState, setPlanState] = useState<LocalPlanState>(() => readLocalPlan());
   const [devProOverride, setDevProOverrideState] = useState<boolean>(() => {
     try {
@@ -201,18 +203,15 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     refreshApplications();
     refreshPayments();
 
-    // Sync user_plans from Supabase if logged in
-    if (isSupabaseConfigured && supabase) {
-      supabase.auth.getUser().then(async ({ data }) => {
-        const userId = data.user?.id;
-        if (!userId || !supabase) return;
-        const { data: planRow } = await supabase
-          .from('user_plans')
-          .select('*')
-          .eq('user_id', userId)
-          .maybeSingle();
-
-        if (planRow) {
+    // Sync user_plans from Supabase for the authenticated user
+    if (isSupabaseConfigured && supabase && authUser?.id) {
+      supabase
+        .from('user_plans')
+        .select('*')
+        .eq('user_id', authUser.id)
+        .maybeSingle()
+        .then(({ data: planRow }) => {
+          if (!planRow) return;
           const monthKey = getCurrentMonthKey();
           const expired = planRow.pro_expires_at
             ? new Date(planRow.pro_expires_at) < new Date()
@@ -227,10 +226,11 @@ export function PlanProvider({ children }: { children: ReactNode }) {
             referralCode: planRow.referral_code || prev.referralCode,
             referralsCount: Number(planRow.referrals_count ?? prev.referralsCount),
           }));
-        }
-      });
+        });
+    } else if (!authUser) {
+      setPlanState(readLocalPlan());
     }
-  }, [refreshApplications, refreshPayments]);
+  }, [authUser, refreshApplications, refreshPayments]);
 
   const effectivePlan: PlanTier = devProOverride ? 'pro' : planState.plan;
   const isPro = effectivePlan === 'pro';

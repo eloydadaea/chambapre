@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -27,6 +28,12 @@
     scroll-behavior: smooth;
   }
 
+  html.dark {
+    background-color: #141210;
+    color: #F5F0E6;
+    color-scheme: dark;
+  }
+
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
   }
@@ -49,6 +56,154 @@
   box-shadow: 0 4px 16px rgba(28, 25, 23, 0.07), 0 1px 3px rgba(28, 25, 23, 0.04);
 }
 
+/* =====================================================================
+   Warm Charcoal Dark Mode — High contrast, zero purple, excludes Harvard A4 sheet
+   ===================================================================== */
+html.dark body {
+  background-color: #141210 !important;
+  color: #F5F0E6 !important;
+}
+
+html.dark .surface-card {
+  background-color: #1F1C19 !important;
+  border-color: #342F2A !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+html.dark .surface-card-hover:hover {
+  border-color: #4D453D !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+}
+
+/* Page, header, footer & warm surface backgrounds */
+html.dark header {
+  background-color: rgba(20, 18, 16, 0.94) !important;
+  border-color: #342F2A !important;
+}
+
+html.dark footer {
+  background-color: #1B1815 !important;
+  border-color: #342F2A !important;
+}
+
+html.dark .bg-\[\#FAF6EE\],
+html.dark .bg-\[\#FAF6EE\]\/95,
+html.dark .bg-\[\#FAF6EE\]\/60,
+html.dark .bg-\[\#FAF6EE\]\/50 {
+  background-color: #141210 !important;
+}
+
+html.dark .bg-\[\#FFFDF8\],
+html.dark .bg-white,
+html.dark .bg-white\/70 {
+  background-color: #1F1C19 !important;
+}
+
+html.dark .bg-\[\#F3ECE0\] {
+  background-color: #292521 !important;
+}
+
+/* Inputs, selects, textareas */
+html.dark input:not([type="checkbox"]):not([type="range"]),
+html.dark select,
+html.dark textarea {
+  background-color: #171512 !important;
+  border-color: #3D3731 !important;
+  color: #F5F0E6 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #8C857D !important;
+}
+
+/* Warm borders */
+html.dark .border-\[\#E7DFD1\],
+html.dark .border-\[\#F3ECE0\],
+html.dark .border-\[\#D6C7B2\] {
+  border-color: #342F2A !important;
+}
+
+html.dark .divide-\[\#F3ECE0\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #2E2925 !important;
+}
+
+/* High-contrast warm typography in dark mode */
+html.dark .text-\[\#1C1917\],
+html.dark .text-\[\#111111\] {
+  color: #F5F0E6 !important;
+}
+
+html.dark .text-\[\#44403C\],
+html.dark .text-\[\#57534E\] {
+  color: #D6D0C6 !important;
+}
+
+html.dark .text-\[\#78716C\] {
+  color: #A8A095 !important;
+}
+
+/* Soft semantic badges tuned for dark contrast */
+html.dark .bg-\[\#FEF3C7\],
+html.dark .bg-\[\#FEF3C7\]\/60 {
+  background-color: rgba(217, 119, 6, 0.18) !important;
+}
+
+html.dark .text-\[\#92400E\],
+html.dark .text-\[\#78350F\] {
+  color: #FCD34D !important;
+}
+
+html.dark .border-\[\#FCD34D\] {
+  border-color: rgba(217, 119, 6, 0.45) !important;
+}
+
+html.dark .bg-\[\#ECFDF5\],
+html.dark .bg-\[\#ECFDF5\]\/70,
+html.dark .bg-\[\#ECFDF5\]\/60,
+html.dark .bg-\[\#D1FAE5\] {
+  background-color: rgba(4, 120, 87, 0.2) !important;
+}
+
+html.dark .text-\[\#065F46\],
+html.dark .text-\[\#047857\] {
+  color: #6EE7B7 !important;
+}
+
+html.dark .border-\[\#A7F3D0\] {
+  border-color: rgba(16, 185, 129, 0.4) !important;
+}
+
+html.dark .bg-\[\#FEF2F2\],
+html.dark .bg-\[\#FEF2F2\]\/60 {
+  background-color: rgba(185, 28, 28, 0.2) !important;
+}
+
+html.dark .text-\[\#B91C1C\],
+html.dark .text-\[\#991B1B\] {
+  color: #FCA5A5 !important;
+}
+
+html.dark .border-\[\#FECACA\] {
+  border-color: rgba(239, 68, 68, 0.4) !important;
+}
+
+/* Keep the Harvard A4 resume sheet ALWAYS white with crisp black ink even in dark mode */
+html.dark #harvard-resume-sheet {
+  background-color: #FFFFFF !important;
+  color: #111111 !important;
+  border-color: #342F2A !important;
+}
+
+html.dark #harvard-resume-sheet h3,
+html.dark #harvard-resume-sheet h4,
+html.dark #harvard-resume-sheet p,
+html.dark #harvard-resume-sheet span,
+html.dark #harvard-resume-sheet li,
+html.dark #harvard-resume-sheet strong {
+  color: #111111 !important;
+}
+
 /* Custom thin scrollbars for horizontal chip rows */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -58,14 +213,17 @@
   scrollbar-width: none;
 }
 
-/* Clean A4 print rules for Harvard Resume preview */
+/* Clean A4 print rules for Harvard Resume preview (always white bg + black text) */
 @media print {
   @page {
     size: A4;
     margin: 14mm 16mm;
   }
 
-  body {
+  html,
+  html.dark,
+  body,
+  html.dark body {
     background: #FFFFFF !important;
     color: #000000 !important;
   }
@@ -76,7 +234,10 @@
     display: none !important;
   }
 
-  #harvard-resume-sheet {
+  #harvard-resume-sheet,
+  html.dark #harvard-resume-sheet {
+    background: #FFFFFF !important;
+    color: #000000 !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
@@ -86,4 +247,3 @@
     width: 100% !important;
   }
 }
-

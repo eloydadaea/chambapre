@@ -1,15 +1,17 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, Bell, CheckCircle2, Crown, Mail, MessageCircle, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { InstagramIcon } from '../components/InstagramIcon';
 import { Mascot } from '../components/Mascot';
 import { COMMUNITY_CHANNEL_URL } from '../config/site';
+import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { createSubscriber } from '../services/internshipService';
 import { ACADEMIC_CYCLES, CAREER_AREAS, type AlertSubscriber } from '../types/internship';
 
 export function AlertsPage() {
+  const { profile } = useAuth();
   const { isPro } = usePlan();
   const [alertMode, setAlertMode] = useState<'weekly' | 'realtime'>('weekly');
   const [showProUpsell, setShowProUpsell] = useState(false);
@@ -23,6 +25,18 @@ export function AlertsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedSubscriber, setSavedSubscriber] = useState<AlertSubscriber | null>(null);
+
+  useEffect(() => {
+    if (!profile) return;
+    setFullName((prev) => prev || profile.fullName);
+    setCareer(profile.career || CAREER_AREAS[0]);
+    setCycle(profile.cycle || '7mo ciclo');
+    setInternshipType(profile.targetType || 'ambas');
+    setContactValue((prev) => {
+      if (prev) return prev;
+      return contactChannel === 'whatsapp' ? profile.phone || '' : profile.email || '';
+    });
+  }, [profile, contactChannel]);
 
   usePageMeta({
     title: 'Alertas Gratuitas de Prácticas por Carrera en Perú | ChambaPre',

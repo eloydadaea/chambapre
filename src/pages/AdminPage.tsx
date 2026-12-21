@@ -53,7 +53,12 @@ import {
   type SectorType,
 } from '../types/internship';
 import { generateInstagramCaption, slugify } from '../utils/formatters';
-import { getAnalyticsEvents, type AnalyticsEvent } from '../utils/tracking';
+import {
+  getAnalyticsEvents,
+  getUserPlanStats,
+  type AnalyticsEvent,
+  type UserPlanStats,
+} from '../utils/tracking';
 
 const DEFAULT_FORM: InternshipInput = {
   title: '',
@@ -316,6 +321,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
   const [inputMode, setInputMode] = useState<'form' | 'json'>('form');
   const [allInternships, setAllInternships] = useState<Internship[]>([]);
   const [analyticsEvents, setAnalyticsEvents] = useState<AnalyticsEvent[]>([]);
+  const [userPlanStats, setUserPlanStats] = useState<UserPlanStats | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const internships = useMemo(
@@ -362,6 +368,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
       setSelectedIds(published.slice(0, 3).map((item) => item.id));
     });
     getAnalyticsEvents().then(setAnalyticsEvents);
+    getUserPlanStats().then(setUserPlanStats);
   }, []);
 
   const b2bMetrics = useMemo(() => {
@@ -384,7 +391,12 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
       }
     }
 
-    const approvedProCount = paymentRequests.filter((p) => p.status === 'approved').length + (isPro ? 1 : 0);
+    const fallbackProCount =
+      paymentRequests.filter((p) => p.status === 'approved').length + (isPro ? 1 : 0);
+    const fallbackFreeCount = Math.max(
+      1,
+      paymentRequests.filter((p) => p.status !== 'approved').length + 1
+    );
 
     return {
       totalApplyClicks,
@@ -395,10 +407,11 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
         .sort((a, b) => b[1] - a[1])
         .slice(0, 8),
       utmBreakdown: Array.from(utmSources.entries()).sort((a, b) => b[1] - a[1]),
-      proUsersEstimate: approvedProCount,
-      freeUsersEstimate: Math.max(1, paymentRequests.filter((p) => p.status !== 'approved').length + 1),
+      proUsersCount: userPlanStats ? userPlanStats.pro : fallbackProCount,
+      freeUsersCount: userPlanStats ? userPlanStats.free : fallbackFreeCount,
+      isExactUserStats: Boolean(userPlanStats?.exact),
     };
-  }, [analyticsEvents, paymentRequests, isPro]);
+  }, [analyticsEvents, paymentRequests, isPro, userPlanStats]);
 
   const mockCount = useMemo(
     () => internships.filter((item) => isMockInternship(item)).length,
@@ -785,6 +798,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
               onClick={() => {
                 setActiveTab('analytics');
                 getAnalyticsEvents().then(setAnalyticsEvents);
+                getUserPlanStats().then(setUserPlanStats);
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                 activeTab === 'analytics'
@@ -1961,11 +1975,15 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
             <div className="surface-card rounded-2xl p-5 bg-[#FFFDF8]">
               <p className="text-xs font-bold uppercase text-[#78716C]">Usuarios Free vs. Pro</p>
               <p className="font-display font-extrabold text-3xl text-[#1C1917] mt-1">
-                {b2bMetrics.freeUsersEstimate}{' '}
+                {b2bMetrics.freeUsersCount}{' '}
                 <span className="text-base text-[#78716C] font-semibold">/</span>{' '}
-                <span className="text-[#047857]">{b2bMetrics.proUsersEstimate} Pro</span>
+                <span className="text-[#047857]">{b2bMetrics.proUsersCount} Pro</span>
               </p>
-              <p className="text-xs text-[#57534E] mt-1">Resumen actual de suscripciones</p>
+              <p className="text-xs text-[#57534E] mt-1">
+                {b2bMetrics.isExactUserStats
+                  ? 'Conteo exacto (tabla user_plans)'
+                  : 'Estimado local (sin Supabase)'}
+              </p>
             </div>
           </div>
 

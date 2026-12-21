@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Mascot } from '../components/Mascot';
+import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 import {
@@ -56,6 +57,7 @@ function DeadlineUrgencyBadge({ deadline }: { deadline?: string }) {
 }
 
 export function MyChambaPage() {
+  const { user } = useAuth();
   const { isPro, applications, refreshApplications } = usePlan();
   const [showAddForm, setShowAddForm] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -162,6 +164,22 @@ export function MyChambaPage() {
           )}
         </div>
       </section>
+
+      {/* Guest sync invite */}
+      {!user && (
+        <div className="rounded-2xl bg-[#FAF6EE] border border-[#E7DFD1] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-[#57534E]">
+          <span>
+            Estás usando <strong>Mi Chamba</strong> como visitante (guardado en este navegador).
+            Crea tu cuenta gratis para sincronizar tus postulaciones en todos tus dispositivos.
+          </span>
+          <Link
+            to="/registro"
+            className="px-3.5 py-1.5 rounded-xl bg-[#1C1917] text-white font-bold shrink-0 self-start sm:self-auto"
+          >
+            Crear cuenta gratis
+          </Link>
+        </div>
+      )}
 
       {/* Pro closing-soon alert strip */}
       {isPro && closingSoonCount > 0 && (

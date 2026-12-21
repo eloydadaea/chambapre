@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -13,6 +13,7 @@ import {
 import { Link } from 'react-router-dom';
 import { Mascot } from '../components/Mascot';
 import { SITE_URL } from '../config/site';
+import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 import type { PaymentPlanSelection, PaymentRequest } from '../types/freemium';
@@ -43,6 +44,7 @@ const PRO_FEATURES = [
 ];
 
 export function PlansPage() {
+  const { user } = useAuth();
   const {
     isPro,
     proExpiresAt,
@@ -57,6 +59,12 @@ export function PlansPage() {
 
   const [selectedPlan, setSelectedPlan] = useState<PaymentPlanSelection>('quarterly_29');
   const [email, setEmail] = useState('');
+
+  useEffect(() => {
+    if (user?.email) {
+      setEmail((prev) => prev || user.email);
+    }
+  }, [user]);
   const [operationCode, setOperationCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [copiedYape, setCopiedYape] = useState(false);

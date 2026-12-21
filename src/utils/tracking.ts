@@ -73,6 +73,14 @@ export function getStoredReferredBy(): string | null {
   }
 }
 
+export function clearStoredReferredBy(): void {
+  try {
+    localStorage.removeItem(REF_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 function readLocalEvents(): AnalyticsEvent[] {
   try {
     const raw = localStorage.getItem(ANALYTICS_STORAGE_KEY);
@@ -153,4 +161,35 @@ export async function getAnalyticsEvents(): Promise<AnalyticsEvent[]> {
     }
   }
   return readLocalEvents();
+}
+
+export interface UserPlanStats {
+  free: number;
+  pro: number;
+  exact: boolean;
+}
+
+export async function getUserPlanStats(): Promise<UserPlanStats | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+
+  const { data, error } = await supabase
+    .from('user_plans')
+    .select('plan, pro_expires_at');
+
+  if (error || !data) return null;
+
+  const now = new Date();
+  let free = 0;
+  let pro = 0;
+
+  for (const row of data as Array<{ plan?: string; pro_expires_at?: string | null }>) {
+    const expired = row.pro_expires_at ? new Date(row.pro_expires_at) < now : false;
+    if (row.plan === 'pro' && !expired) {
+      pro++;
+    } else {
+      free++;
+    }
+  }
+
+  return { free, pro, exact: true };
 }
