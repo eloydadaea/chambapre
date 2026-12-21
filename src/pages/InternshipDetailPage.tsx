@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
+  Bookmark,
   Briefcase,
   Building2,
   Calendar,
@@ -10,14 +11,22 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  FileCheck2,
+  Link2,
   Mail,
   MapPin,
-  Share2,
+  MessageCircle,
+  MessageSquare,
+  ShieldCheck,
   Wallet,
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { InstagramIcon } from '../components/InstagramIcon';
 import { Mascot } from '../components/Mascot';
+import { buildContactMailto } from '../config/legal';
+import { SITE_URL } from '../config/site';
+import { usePlan } from '../context/PlanContext';
+import { usePageMeta } from '../hooks/usePageMeta';
 import { getInternshipBySlug } from '../services/internshipService';
 import type { Internship } from '../types/internship';
 import {
@@ -30,13 +39,37 @@ import {
   getTypeLabel,
   isClosingSoon,
 } from '../utils/formatters';
+import { buildInternshipMetaDescription, buildJobPostingJsonLd } from '../utils/seo';
+import { trackAnalyticsEvent } from '../utils/tracking';
 
 export function InternshipDetailPage() {
+  const { isInternshipSaved, toggleSaveInternship } = usePlan();
   const { slug } = useParams<{ slug: string }>();
   const [internship, setInternship] = useState<Internship | null>(null);
   const [loading, setLoading] = useState(true);
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [saveLimitReached, setSaveLimitReached] = useState(false);
+
+  const canonicalPath = internship ? `/practica/${internship.slug}` : `/practica/${slug || ''}`;
+
+  const jobPostingJsonLd = useMemo(() => {
+    if (!internship) return null;
+    return buildJobPostingJsonLd(internship, `${SITE_URL}/practica/${internship.slug}`);
+  }, [internship]);
+
+  usePageMeta({
+    title: internship
+      ? `${internship.title} en ${internship.company} | ChambaPre`
+      : 'Convocatoria de Prácticas en Perú | ChambaPre',
+    description: internship
+      ? buildInternshipMetaDescription(internship)
+      : 'Revisa los requisitos, modalidad, fecha límite y enlace oficial de esta convocatoria de prácticas en Perú en ChambaPre.',
+    canonicalPath,
+    robots: internship ? 'index, follow' : 'noindex, follow',
+    ogType: 'article',
+    jsonLd: jobPostingJsonLd,
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -47,7 +80,11 @@ export function InternshipDetailPage() {
           setInternship(data);
           setLoading(false);
           if (data) {
-            document.title = `${data.title} en ${data.company} | ChambaPre`;
+            trackAnalyticsEvent({
+              eventType: 'view_detail',
+              internshipId: data.id,
+              company: data.shortName || data.company,
+            });
           }
         }
       });
@@ -70,21 +107,8 @@ export function InternshipDetailPage() {
     }
   };
 
-  const handleShare = async () => {
-    if (!internship) return;
+  const handleCopyLink = async () => {
     const url = window.location.href;
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `${internship.title} — ${internship.company}`,
-          text: `Convocatoria de ${getTypeLabel(internship.type)} en ${internship.company} vía @chambapre.pe`,
-          url,
-        });
-        return;
-      } catch {
-        // User cancelled or share unavailable; fallback to copy
-      }
-    }
     try {
       await navigator.clipboard.writeText(url);
       setCopiedLink(true);
@@ -123,14 +147,15 @@ export function InternshipDetailPage() {
     );
   }
 
-  const closingSoon = isClosingSoon(internship.deadline);
   const daysLeft = getDaysRemaining(internship.deadline);
+  const isExpired = daysLeft < 0;
+  const closingSoon = !isExpired && isClosingSoon(internship.deadline);
   const mailtoHref = buildMailtoHref(internship);
   const primaryApplyHref = internship.applyUrl || mailtoHref || '#';
   const whatsappUrl = buildWhatsAppShareUrl(internship, window.location.href);
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
+    <main className="max-w-5xl mx-auto px-3 sm:px-6 pt-5 sm:pt-8">
       <Link
         to="/"
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#57534E] hover:text-[#1C1917] transition-colors mb-5"
@@ -141,7 +166,7 @@ export function InternshipDetailPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Main content column */}
-        <article className="lg:col-span-2 surface-card rounded-3xl p-6 sm:p-8 space-y-7">
+        <article className="lg:col-span-2 surface-card rounded-3xl p-5 sm:p-8 space-y-7">
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-start gap-4">
             <div
@@ -165,12 +190,16 @@ export function InternshipDetailPage() {
                   <Building2 className="w-3.5 h-3.5" />
                   {getSectorLabel(internship.sector)}
                 </span>
-                {closingSoon && (
+                {isExpired ? (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-bold bg-[#F3ECE0] text-[#78716C] border border-[#E7DFD1]">
+                    Convocatoria cerrada
+                  </span>
+                ) : closingSoon ? (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
                     <Clock className="w-3.5 h-3.5" />
                     Cierra pronto
                   </span>
-                )}
+                ) : null}
               </div>
 
               <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-[#1C1917] tracking-tight mt-2.5 leading-tight">
@@ -211,7 +240,7 @@ export function InternshipDetailPage() {
               </span>
               <p className="text-xs sm:text-sm font-bold text-[#1C1917] mt-1">
                 {formatDeadline(internship.deadline)}
-                {daysLeft >= 0 && daysLeft <= 7 ? ` (${daysLeft}d)` : ''}
+                {!isExpired && daysLeft >= 0 && daysLeft <= 7 ? ` (${daysLeft}d)` : ''}
               </p>
             </div>
           </div>
@@ -245,7 +274,10 @@ export function InternshipDetailPage() {
               </h2>
               <ul className="mt-3 space-y-2.5">
                 {internship.responsibilities.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5 text-sm sm:text-[15px] text-[#44403C]">
+                  <li
+                    key={idx}
+                    className="flex items-start gap-2.5 text-sm sm:text-[15px] text-[#44403C]"
+                  >
                     <span className="w-1.5 h-1.5 rounded-full bg-[#C2590A] mt-2 shrink-0" />
                     <span>{item}</span>
                   </li>
@@ -260,7 +292,10 @@ export function InternshipDetailPage() {
               <h2 className="font-display font-bold text-lg text-[#1C1917]">Requisitos</h2>
               <ul className="mt-3 space-y-2.5">
                 {internship.requirements.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5 text-sm sm:text-[15px] text-[#44403C]">
+                  <li
+                    key={idx}
+                    className="flex items-start gap-2.5 text-sm sm:text-[15px] text-[#44403C]"
+                  >
                     <CheckCircle2 className="w-4 h-4 text-[#047857] mt-0.5 shrink-0" />
                     <span>{item}</span>
                   </li>
@@ -295,17 +330,103 @@ export function InternshipDetailPage() {
               Te llevamos directo al canal oficial de <strong>{internship.company}</strong>.
             </p>
 
-            {/* Primary CTA */}
-            <a
-              id="btn-apply-now"
-              href={primaryApplyHref}
-              target={internship.applyUrl ? '_blank' : undefined}
-              rel={internship.applyUrl ? 'noopener noreferrer' : undefined}
-              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#C2590A] hover:bg-[#A54907] text-white font-bold text-sm sm:text-base shadow-xs transition-colors"
-            >
-              <span>Postular ahora</span>
-              <ExternalLink className="w-4 h-4" />
-            </a>
+            {/* Primary CTA + verified badge + disclaimer */}
+            <div className="space-y-2.5">
+              <a
+                id="btn-apply-now"
+                href={primaryApplyHref}
+                target={internship.applyUrl ? '_blank' : undefined}
+                rel={internship.applyUrl ? 'noopener noreferrer' : undefined}
+                onClick={() =>
+                  trackAnalyticsEvent({
+                    eventType: 'apply_click',
+                    internshipId: internship.id,
+                    company: internship.shortName || internship.company,
+                  })
+                }
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#C2590A] hover:bg-[#A54907] text-white font-bold text-sm sm:text-base shadow-xs transition-colors"
+              >
+                <span>Postular ahora</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+
+              {internship.applyUrl && (
+                <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#047857]">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Enlace oficial verificado</span>
+                </div>
+              )}
+
+              <p className="text-[11px] text-[#78716C] leading-relaxed text-center pt-0.5">
+                ChambaPre no gestiona este proceso ni tiene afiliación con la empresa. Serás
+                redirigido a la fuente externa. Si el enlace ya no funciona o deseas reportar un
+                error,{' '}
+                <a
+                  href={buildContactMailto(`Reporte de convocatoria: ${internship.title} (${internship.company})`)}
+                  className="font-semibold text-[#57534E] underline hover:text-[#C2590A]"
+                >
+                  contáctanos
+                </a>
+                .
+              </p>
+
+              <Link
+                id="btn-analyze-cv-for-internship"
+                to={`/analizador-cv?practica=${encodeURIComponent(internship.slug)}`}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-[#FAF6EE] hover:bg-[#FEF3C7] border border-[#D6C7B2] hover:border-[#C2590A] text-[#1C1917] font-bold text-xs sm:text-sm transition-colors"
+              >
+                <FileCheck2 className="w-4 h-4 text-[#C2590A] shrink-0" />
+                <span>Analizar mi CV para esta práctica</span>
+              </Link>
+
+              <Link
+                id="btn-prepare-interview"
+                to={`/entrevistas?practica=${encodeURIComponent(internship.slug)}`}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-white hover:bg-[#FAF6EE] border border-[#E7DFD1] hover:border-[#1C1917] text-[#1C1917] font-bold text-xs sm:text-sm transition-colors"
+              >
+                <MessageSquare className="w-4 h-4 text-[#047857] shrink-0" />
+                <span>Preparar entrevista</span>
+              </Link>
+
+              <button
+                id="btn-save-internship"
+                type="button"
+                onClick={async () => {
+                  const res = await toggleSaveInternship(internship);
+                  if (res.limitReached) {
+                    setSaveLimitReached(true);
+                  } else {
+                    setSaveLimitReached(false);
+                  }
+                }}
+                className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border font-bold text-xs sm:text-sm transition-colors ${
+                  isInternshipSaved(internship.id, internship.slug)
+                    ? 'bg-[#FEF3C7] border-[#FCD34D] text-[#92400E]'
+                    : 'bg-white border-[#E7DFD1] text-[#57534E] hover:text-[#1C1917]'
+                }`}
+              >
+                <Bookmark
+                  className={`w-4 h-4 shrink-0 ${
+                    isInternshipSaved(internship.id, internship.slug) ? 'fill-current' : ''
+                  }`}
+                />
+                <span>
+                  {isInternshipSaved(internship.id, internship.slug)
+                    ? 'Guardada en Mi Chamba'
+                    : 'Guardar en Mi Chamba'}
+                </span>
+              </button>
+
+              {saveLimitReached && (
+                <p className="text-[11px] font-semibold text-[#92400E] bg-[#FEF3C7] border border-[#FCD34D] rounded-xl px-3 py-2 text-center">
+                  Límite de 5 guardadas en Plan Gratis.{' '}
+                  <Link to="/planes" className="underline font-bold">
+                    Activa Pase Postulante
+                  </Link>{' '}
+                  para guardar ilimitadas.
+                </p>
+              )}
+            </div>
 
             {/* Email direct + 1-click copy */}
             {internship.applyEmail && (
@@ -354,13 +475,13 @@ export function InternshipDetailPage() {
               </div>
             )}
 
-            {/* Share actions */}
-            <div className="pt-2 border-t border-[#F3ECE0] grid grid-cols-2 gap-2">
+            {/* Share actions: Copy link + Share via WhatsApp */}
+            <div className="pt-2 border-t border-[#F3ECE0] space-y-2">
               <button
-                id="btn-share-internship"
+                id="btn-copy-link"
                 type="button"
-                onClick={handleShare}
-                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-xl border border-[#E7DFD1] bg-[#FFFDF8] hover:border-[#C2590A] text-xs font-semibold text-[#1C1917] whitespace-nowrap transition-colors"
+                onClick={handleCopyLink}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-[#E7DFD1] bg-[#FFFDF8] hover:border-[#C2590A] text-xs font-semibold text-[#1C1917] transition-colors"
               >
                 {copiedLink ? (
                   <>
@@ -369,19 +490,21 @@ export function InternshipDetailPage() {
                   </>
                 ) : (
                   <>
-                    <Share2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>Compartir</span>
+                    <Link2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Copiar enlace</span>
                   </>
                 )}
               </button>
 
               <a
+                id="btn-share-whatsapp"
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] hover:bg-[#D1FAE5] text-xs font-semibold text-[#065F46] whitespace-nowrap transition-colors"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] hover:bg-[#D1FAE5] text-xs font-semibold text-[#065F46] transition-colors"
               >
-                <span>WhatsApp</span>
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>Compartir por WhatsApp</span>
               </a>
             </div>
           </div>
@@ -389,7 +512,7 @@ export function InternshipDetailPage() {
           {/* Funnel mini-block */}
           <div className="rounded-3xl bg-[#FFFDF8] border border-[#E7DFD1] p-5 space-y-3.5">
             <div className="flex items-center gap-3">
-              <Mascot size="md" className="rounded-2xl shrink-0" />
+              <Mascot size="md" loading="lazy" className="rounded-2xl shrink-0" />
               <div>
                 <p className="font-display font-bold text-sm text-[#1C1917]">
                   ¿Llegaste desde Instagram?

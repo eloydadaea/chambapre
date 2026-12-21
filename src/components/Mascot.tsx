@@ -4,6 +4,7 @@ interface MascotProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
   alt?: string;
+  loading?: 'eager' | 'lazy';
 }
 
 const SIZE_CLASSES: Record<NonNullable<MascotProps['size']>, string> = {
@@ -21,6 +22,7 @@ export function Mascot({
   size = 'lg',
   className = '',
   alt = 'Mascota de ChambaPre: llama con lentes y lápiz detrás de la oreja',
+  loading = 'eager',
 }: MascotProps) {
   const [hasError, setHasError] = useState(false);
 
@@ -40,6 +42,8 @@ export function Mascot({
     <img
       src="/mascot-llama.png"
       alt={alt}
+      loading={loading}
+      decoding="async"
       onError={() => setHasError(true)}
       className={`${SIZE_CLASSES[size]} object-cover rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE] select-none ${className}`}
     />

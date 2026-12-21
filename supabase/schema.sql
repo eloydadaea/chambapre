@@ -8,6 +8,7 @@ create table if not exists public.internships (
   slug text not null unique,
   title text not null,
   company text not null,
+  short_name text,
   company_initials text not null default 'CP',
   company_accent text not null default '#047857',
   logo_url text,

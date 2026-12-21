@@ -1,6 +1,7 @@
 export type InternshipType = 'pre' | 'pro';
 export type SectorType = 'privado' | 'publico';
 export type ModalityType = 'presencial' | 'hibrido' | 'remoto';
+export type InternshipStatus = 'published' | 'draft' | 'archived';
 
 export type CareerArea =
   | 'Ingeniería / TI'
@@ -12,11 +13,20 @@ export type CareerArea =
 
 export type CityRegion = 'Lima' | 'Remoto' | 'Provincias';
 
+export type LimaZone =
+  | 'Lima Moderna'
+  | 'Lima Centro'
+  | 'Lima Norte'
+  | 'Lima Este'
+  | 'Lima Sur'
+  | 'Callao';
+
 export interface Internship {
   id: string;
   slug: string;
   title: string;
   company: string;
+  shortName?: string;
   companyInitials: string;
   companyAccent: string; // hex color for clean brand avatar (no purple)
   logoUrl?: string;
@@ -25,6 +35,7 @@ export interface Internship {
   modality: ModalityType;
   area: CareerArea;
   cityRegion: CityRegion;
+  zone?: LimaZone;
   locationDetail: string; // e.g. "San Isidro, Lima" or "Arequipa" or "100% Remoto (Perú)"
   deadline: string; // ISO YYYY-MM-DD
   stipend?: string; // e.g. "S/ 1,130 mensuales" or "Subvención competitiva + FOLA"
@@ -36,6 +47,10 @@ export interface Internship {
   applyEmail?: string;
   applySubject?: string;
   featured?: boolean;
+  isFeatured?: boolean;
+  featuredUntil?: string;
+  status?: InternshipStatus;
+  wantsFeatured?: boolean;
   publishedAt: string; // ISO YYYY-MM-DD
 }
 
@@ -50,6 +65,7 @@ export interface InternshipFilters {
   modality: 'all' | ModalityType;
   area: 'all' | CareerArea;
   cityRegion: 'all' | CityRegion;
+  zone: 'all' | LimaZone;
 }
 
 export interface AlertSubscriber {
@@ -73,6 +89,15 @@ export const CAREER_AREAS: CareerArea[] = [
 ];
 
 export const CITY_REGIONS: CityRegion[] = ['Lima', 'Remoto', 'Provincias'];
+
+export const LIMA_ZONES: LimaZone[] = [
+  'Lima Moderna',
+  'Lima Centro',
+  'Lima Norte',
+  'Lima Este',
+  'Lima Sur',
+  'Callao',
+];
 
 export const ACADEMIC_CYCLES: string[] = [
   '6to ciclo',

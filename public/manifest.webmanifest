@@ -1,0 +1,26 @@
+{
+  "name": "ChambaPre | Prácticas Pre y Pro Perú",
+  "short_name": "ChambaPre",
+  "description": "Convocatorias verificadas de prácticas preprofesionales y profesionales en Perú, analizador de CV ATS y herramientas para universitarios.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#FAF6EE",
+  "background_color": "#FAF6EE",
+  "lang": "es-PE",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

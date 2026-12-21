@@ -4,7 +4,15 @@ import type { AlertSubscriber, Internship, InternshipInput } from '../types/inte
 import { slugify } from '../utils/formatters';
 
 const INTERNSHIPS_STORAGE_KEY = 'chambapre_internships_v1';
+const MOCK_CLEARED_STORAGE_KEY = 'chambapre_mock_cleared_v1';
 const SUBSCRIBERS_STORAGE_KEY = 'chambapre_subscribers_v1';
+
+const MOCK_IDS = new Set(mockInternships.map((item) => item.id));
+const MOCK_SLUGS = new Set(mockInternships.map((item) => item.slug));
+
+export function isMockInternship(item: Pick<Internship, 'id' | 'slug'>): boolean {
+  return MOCK_IDS.has(item.id) || MOCK_SLUGS.has(item.slug);
+}
 
 // DB row mapping for Supabase snake_case <-> TypeScript camelCase
 interface InternshipRow {
@@ -12,6 +20,7 @@ interface InternshipRow {
   slug: string;
   title: string;
   company: string;
+  short_name?: string | null;
   company_initials: string;
   company_accent: string;
   logo_url?: string | null;
@@ -20,6 +29,7 @@ interface InternshipRow {
   modality: Internship['modality'];
   area: Internship['area'];
   city_region: Internship['cityRegion'];
+  zone?: Internship['zone'] | null;
   location_detail: string;
   deadline: string;
   stipend?: string | null;
@@ -31,6 +41,10 @@ interface InternshipRow {
   apply_email?: string | null;
   apply_subject?: string | null;
   featured?: boolean;
+  is_featured?: boolean;
+  featured_until?: string | null;
+  status?: Internship['status'] | null;
+  wants_featured?: boolean | null;
   published_at: string;
 }
 
@@ -40,6 +54,7 @@ function mapRowToInternship(row: InternshipRow): Internship {
     slug: row.slug,
     title: row.title,
     company: row.company,
+    shortName: row.short_name ?? undefined,
     companyInitials: row.company_initials,
     companyAccent: row.company_accent,
     logoUrl: row.logo_url ?? undefined,
@@ -48,6 +63,7 @@ function mapRowToInternship(row: InternshipRow): Internship {
     modality: row.modality,
     area: row.area,
     cityRegion: row.city_region,
+    zone: row.zone ?? undefined,
     locationDetail: row.location_detail,
     deadline: row.deadline,
     stipend: row.stipend ?? undefined,
@@ -59,6 +75,10 @@ function mapRowToInternship(row: InternshipRow): Internship {
     applyEmail: row.apply_email ?? undefined,
     applySubject: row.apply_subject ?? undefined,
     featured: Boolean(row.featured),
+    isFeatured: Boolean(row.is_featured),
+    featuredUntil: row.featured_until ?? undefined,
+    status: row.status ?? 'published',
+    wantsFeatured: Boolean(row.wants_featured),
     publishedAt: row.published_at,
   };
 }
@@ -68,6 +88,7 @@ function mapInternshipToRow(item: Internship): Omit<InternshipRow, 'id'> {
     slug: item.slug,
     title: item.title,
     company: item.company,
+    short_name: item.shortName?.trim() || null,
     company_initials: item.companyInitials,
     company_accent: item.companyAccent,
     logo_url: item.logoUrl ?? null,
@@ -76,6 +97,7 @@ function mapInternshipToRow(item: Internship): Omit<InternshipRow, 'id'> {
     modality: item.modality,
     area: item.area,
     city_region: item.cityRegion,
+    zone: item.zone ?? null,
     location_detail: item.locationDetail,
     deadline: item.deadline,
     stipend: item.stipend ?? null,
@@ -87,6 +109,10 @@ function mapInternshipToRow(item: Internship): Omit<InternshipRow, 'id'> {
     apply_email: item.applyEmail ?? null,
     apply_subject: item.applySubject ?? null,
     featured: Boolean(item.featured),
+    is_featured: Boolean(item.isFeatured),
+    featured_until: item.featuredUntil ?? null,
+    status: item.status ?? 'published',
+    wants_featured: Boolean(item.wantsFeatured),
     published_at: item.publishedAt,
   };
 }
@@ -94,12 +120,17 @@ function mapInternshipToRow(item: Internship): Omit<InternshipRow, 'id'> {
 function readLocalInternships(): Internship[] {
   try {
     const raw = localStorage.getItem(INTERNSHIPS_STORAGE_KEY);
+    const mockCleared = localStorage.getItem(MOCK_CLEARED_STORAGE_KEY) === 'true';
     if (!raw) {
+      if (mockCleared) return [];
       localStorage.setItem(INTERNSHIPS_STORAGE_KEY, JSON.stringify(mockInternships));
       return mockInternships;
     }
     const parsed = JSON.parse(raw) as Internship[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : mockInternships;
+    if (Array.isArray(parsed)) {
+      return parsed;
+    }
+    return mockCleared ? [] : mockInternships;
   } catch {
     return mockInternships;
   }
@@ -118,12 +149,64 @@ export async function getInternships(): Promise<Internship[]> {
     const { data, error } = await supabase
       .from('internships')
       .select('*')
+      .eq('status', 'published')
       .order('deadline', { ascending: true });
     if (!error && data) {
       return (data as InternshipRow[]).map(mapRowToInternship);
     }
   }
+  return readLocalInternships().filter((item) => (item.status ?? 'published') === 'published');
+}
+
+export async function getAllInternshipsForAdmin(): Promise<Internship[]> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('internships')
+      .select('*')
+      .order('published_at', { ascending: false });
+    if (!error && data) {
+      return (data as InternshipRow[]).map(mapRowToInternship);
+    }
+  }
   return readLocalInternships();
+}
+
+export async function submitCompanyDraft(input: InternshipInput): Promise<Internship> {
+  const draftItem = buildInternshipEntity({ ...input, status: 'draft' });
+
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('internships')
+      .insert(mapInternshipToRow(draftItem))
+      .select('*')
+      .single();
+    if (error) {
+      throw new Error(`No se pudo enviar el borrador: ${error.message}`);
+    }
+    return mapRowToInternship(data as InternshipRow);
+  }
+
+  const current = readLocalInternships();
+  writeLocalInternships([draftItem, ...current]);
+  return draftItem;
+}
+
+export async function approveDraftInternship(id: string): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase
+      .from('internships')
+      .update({ status: 'published' })
+      .eq('id', id);
+    if (error) {
+      throw new Error(`No se pudo aprobar el borrador: ${error.message}`);
+    }
+    return;
+  }
+
+  const current = readLocalInternships();
+  writeLocalInternships(
+    current.map((item) => (item.id === id ? { ...item, status: 'published' } : item))
+  );
 }
 
 export async function getInternshipBySlug(slug: string): Promise<Internship | null> {
@@ -141,17 +224,23 @@ export async function getInternshipBySlug(slug: string): Promise<Internship | nu
   return all.find((item) => item.slug === slug) ?? null;
 }
 
-export async function createInternship(input: InternshipInput): Promise<Internship> {
+function buildInternshipEntity(input: InternshipInput, indexOffset = 0): Internship {
   const nowIso = new Date().toISOString().split('T')[0];
+  const uniqueSuffix = `${Date.now().toString().slice(-4)}${indexOffset ? `-${indexOffset}` : ''}`;
   const generatedSlug =
-    input.slug?.trim() || slugify(`${input.company}-${input.title}-${Date.now().toString().slice(-4)}`);
+    input.slug?.trim() || slugify(`${input.shortName || input.company}-${input.title}-${uniqueSuffix}`);
 
-  const newItem: Internship = {
+  return {
     ...input,
-    id: `int-${Date.now()}`,
+    shortName: input.shortName?.trim() || undefined,
+    id: `int-${Date.now()}-${indexOffset}`,
     slug: generatedSlug,
     publishedAt: nowIso,
   };
+}
+
+export async function createInternship(input: InternshipInput): Promise<Internship> {
+  const newItem = buildInternshipEntity(input);
 
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
@@ -171,13 +260,35 @@ export async function createInternship(input: InternshipInput): Promise<Internsh
   return newItem;
 }
 
+export async function createInternshipsBulk(inputs: InternshipInput[]): Promise<Internship[]> {
+  if (inputs.length === 0) return [];
+  const newItems = inputs.map((input, idx) => buildInternshipEntity(input, idx + 1));
+
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('internships')
+      .insert(newItems.map(mapInternshipToRow))
+      .select('*');
+    if (error) {
+      throw new Error(`Error al importar en Supabase: ${error.message}`);
+    }
+    return (data as InternshipRow[]).map(mapRowToInternship);
+  }
+
+  const current = readLocalInternships();
+  const updated = [...newItems, ...current];
+  writeLocalInternships(updated);
+  return newItems;
+}
+
 export async function updateInternship(id: string, input: InternshipInput): Promise<Internship> {
   const current = readLocalInternships();
   const existing = current.find((item) => item.id === id);
   const updatedItem: Internship = {
     ...input,
+    shortName: input.shortName?.trim() || undefined,
     id,
-    slug: input.slug?.trim() || existing?.slug || slugify(`${input.company}-${input.title}`),
+    slug: input.slug?.trim() || existing?.slug || slugify(`${input.shortName || input.company}-${input.title}`),
     publishedAt: existing?.publishedAt || new Date().toISOString().split('T')[0],
   };
 
@@ -212,9 +323,67 @@ export async function deleteInternship(id: string): Promise<void> {
   writeLocalInternships(current.filter((item) => item.id !== id));
 }
 
+export async function toggleInternshipFeatured(
+  id: string,
+  isFeatured: boolean
+): Promise<void> {
+  const featuredUntil = isFeatured
+    ? new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]
+    : null;
+
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase
+      .from('internships')
+      .update({ is_featured: isFeatured, featured_until: featuredUntil })
+      .eq('id', id);
+    if (error) {
+      throw new Error(`Error al actualizar destacada en Supabase: ${error.message}`);
+    }
+    return;
+  }
+
+  const current = readLocalInternships();
+  writeLocalInternships(
+    current.map((item) =>
+      item.id === id
+        ? { ...item, isFeatured, featuredUntil: featuredUntil ?? undefined }
+        : item
+    )
+  );
+}
+
+export async function clearMockInternships(): Promise<Internship[]> {
+  if (isSupabaseConfigured && supabase) {
+    const slugsToDelete = Array.from(MOCK_SLUGS);
+    const { error } = await supabase.from('internships').delete().in('slug', slugsToDelete);
+    if (error) {
+      throw new Error(`Error al limpiar datos de prueba en Supabase: ${error.message}`);
+    }
+    return getInternships();
+  }
+
+  try {
+    localStorage.setItem(MOCK_CLEARED_STORAGE_KEY, 'true');
+  } catch {
+    // ignore
+  }
+  const current = readLocalInternships();
+  const remaining = current.filter((item) => !isMockInternship(item));
+  writeLocalInternships(remaining);
+  return remaining;
+}
+
 export function resetLocalMockInternships(): Internship[] {
-  writeLocalInternships(mockInternships);
-  return mockInternships;
+  try {
+    localStorage.removeItem(MOCK_CLEARED_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  const current = readLocalInternships();
+  const realOnly = current.filter((item) => !isMockInternship(item));
+  const merged = [...realOnly, ...mockInternships];
+  writeLocalInternships(merged);
+  return merged;
 }
 
 export async function createSubscriber(subscriber: AlertSubscriber): Promise<AlertSubscriber> {
