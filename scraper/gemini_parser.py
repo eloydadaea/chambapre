@@ -130,7 +130,7 @@ TEXTO CRUDO:
 def parse_with_gemini(
     candidate: RawOfferCandidate,
     api_key: Optional[str] = None,
-    model: str = "gemini-2.5-flash",
+    model: str = "gemini-3.5-flash-lite",
 ) -> tuple[dict[str, Any], str]:
     """
     Llama a Gemini API usando el SDK oficial google-genai en modo JSON estricto.
