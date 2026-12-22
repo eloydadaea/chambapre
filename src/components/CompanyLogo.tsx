@@ -13,6 +13,44 @@ export interface CompanyLogoProps {
 }
 
 /**
+ * Logos locales prioritarios en `public/logos/`.
+ * Coloca archivos PNG/SVG con estos nombres exactos dentro de `public/logos/`.
+ * Si un archivo aún no existe, el componente pasa automáticamente al siguiente
+ * candidato (`logoUrl` -> `unavatar.io` -> cuadro con iniciales).
+ */
+export const LOCAL_COMPANY_LOGOS: Array<[string, string]> = [
+  ['kpmg', '/logos/kpmg.png'],
+  ['compartamos banco', '/logos/compartamos-banco.png'],
+  ['compartamos', '/logos/compartamos-banco.png'],
+  ['diners club', '/logos/diners-club.png'],
+  ['protecta security', '/logos/protecta-security.png'],
+  ['protecta', '/logos/protecta-security.png'],
+  ['bitel', '/logos/bitel.png'],
+  ['gilat networks', '/logos/gilat-networks.png'],
+  ['gilat', '/logos/gilat-networks.png'],
+  ['ajinomoto', '/logos/ajinomoto.png'],
+  ['aenza', '/logos/aenza.png'],
+  ['unna', '/logos/aenza.png'],
+  ['cumbra', '/logos/aenza.png'],
+  ['khana consultores', '/logos/khana-consultores.png'],
+  ['khana', '/logos/khana-consultores.png'],
+  ['banco de credito', '/logos/bcp.png'],
+  ['bcp', '/logos/bcp.png'],
+  ['yape', '/logos/yape.png'],
+  ['interbank', '/logos/interbank.png'],
+  ['bbva', '/logos/bbva.png'],
+  ['scotiabank', '/logos/scotiabank.png'],
+  ['alicorp', '/logos/alicorp.png'],
+  ['backus', '/logos/backus.png'],
+  ['gloria', '/logos/gloria.png'],
+  ['entel', '/logos/entel.png'],
+  ['claro', '/logos/claro.png'],
+  ['movistar', '/logos/movistar.png'],
+  ['falabella', '/logos/falabella.png'],
+  ['ripley', '/logos/ripley.png'],
+];
+
+/**
  * Diccionario de dominios oficiales de empresas y entidades que reclutan practicantes en Perú.
  * Las claves deben ir en minúsculas y sin tildes.
  */
@@ -132,6 +170,7 @@ const KNOWN_PERU_COMPANY_DOMAINS: Array<[string, string]> = [
  */
 const GENERIC_ATS_DOMAINS = [
   'hiringroom.com',
+  'avature.net',
   'workday.com',
   'myworkdayjobs.com',
   'myworkdaysite.com',
@@ -167,42 +206,74 @@ function isGenericAtsHost(host: string): boolean {
   );
 }
 
-export function resolveCompanyLogoSrc(
-  companyName: string,
-  applyUrl?: string,
-  logoUrl?: string
-): string | null {
-  // 1. logoUrl explícito
-  const explicit = (logoUrl || '').trim();
-  if (explicit && (/^https?:\/\//i.test(explicit) || explicit.startsWith('/'))) {
-    return explicit;
-  }
-
-  // 2. Mapa de empresas conocidas en Perú
+function resolveCompanyDomain(companyName: string, applyUrl?: string): string | null {
   const normalizedName = normalizeForMatch(companyName);
   if (normalizedName) {
     for (const [keyword, domain] of KNOWN_PERU_COMPANY_DOMAINS) {
       if (normalizedName === keyword || normalizedName.includes(keyword)) {
-        return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
+        return domain;
       }
     }
   }
 
-  // 3. Hostname de applyUrl (descartando ATS genéricos y formularios)
   const rawApply = (applyUrl || '').trim();
   if (rawApply) {
     try {
       const parsed = new URL(rawApply);
       const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
       if (host && host.includes('.') && !isGenericAtsHost(host)) {
-        return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`;
+        return host;
       }
     } catch {
-      // URL inválida, continuar al fallback de iniciales
+      // URL inválida
     }
   }
 
   return null;
+}
+
+/**
+ * Devuelve la lista ordenada de candidatos de logo:
+ * 1) Logo local en `public/logos/`
+ * 2) `logoUrl` explícito (desde Supabase)
+ * 3) `https://unavatar.io/${domain}?fallback=false`
+ */
+export function resolveCompanyLogoCandidates(
+  companyName: string,
+  applyUrl?: string,
+  logoUrl?: string
+): string[] {
+  const candidates: string[] = [];
+  const normalizedName = normalizeForMatch(companyName);
+
+  // 1. Logo local en public/logos/
+  if (normalizedName) {
+    for (const [keyword, localPath] of LOCAL_COMPANY_LOGOS) {
+      if (normalizedName === keyword || normalizedName.includes(keyword)) {
+        candidates.push(localPath);
+        break;
+      }
+    }
+  }
+
+  // 2. logoUrl desde Supabase
+  const explicit = (logoUrl || '').trim();
+  if (explicit && (/^https?:\/\//i.test(explicit) || explicit.startsWith('/'))) {
+    if (!candidates.includes(explicit)) {
+      candidates.push(explicit);
+    }
+  }
+
+  // 3. Unavatar.io por dominio oficial (sin fallback genérico para disparar onError limpio)
+  const domain = resolveCompanyDomain(companyName, applyUrl);
+  if (domain) {
+    const unavatarUrl = `https://unavatar.io/${encodeURIComponent(domain)}?fallback=false`;
+    if (!candidates.includes(unavatarUrl)) {
+      candidates.push(unavatarUrl);
+    }
+  }
+
+  return candidates;
 }
 
 function deriveInitials(companyName: string, initials?: string): string {
@@ -225,7 +296,7 @@ const SIZE_CLASSES: Record<
 > = {
   sm: {
     container: 'w-9 h-9 rounded-lg',
-    imgPad: 'p-1',
+    imgPad: 'p-1.5',
     text: 'text-xs',
   },
   md: {
@@ -235,7 +306,7 @@ const SIZE_CLASSES: Record<
   },
   lg: {
     container: 'w-14 h-14 rounded-2xl',
-    imgPad: 'p-2',
+    imgPad: 'p-1.5',
     text: 'text-lg',
   },
   ig: {
@@ -254,20 +325,21 @@ export function CompanyLogo({
   size = 'md',
   className = '',
 }: CompanyLogoProps) {
-  const src = useMemo(
-    () => resolveCompanyLogoSrc(companyName, applyUrl, logoUrl),
+  const candidates = useMemo(
+    () => resolveCompanyLogoCandidates(companyName, applyUrl, logoUrl),
     [companyName, applyUrl, logoUrl]
   );
-  const [imgFailed, setImgFailed] = useState(false);
+  const [candidateIdx, setCandidateIdx] = useState(0);
 
   useEffect(() => {
-    setImgFailed(false);
-  }, [src]);
+    setCandidateIdx(0);
+  }, [candidates]);
 
+  const currentSrc = candidates[candidateIdx] || null;
   const dims = SIZE_CLASSES[size];
   const fallbackText = deriveInitials(companyName, initials);
 
-  if (!src || imgFailed) {
+  if (!currentSrc) {
     return (
       <div
         className={`${dims.container} ${dims.text} flex items-center justify-center text-white font-display font-extrabold tracking-tight shrink-0 shadow-xs ${className}`}
@@ -285,10 +357,10 @@ export function CompanyLogo({
       style={{ backgroundColor: '#FFFFFF' }}
     >
       <img
-        src={src}
+        src={currentSrc}
         alt={`Logo de ${companyName}`}
         loading={size === 'ig' ? 'eager' : 'lazy'}
-        onError={() => setImgFailed(true)}
+        onError={() => setCandidateIdx((idx) => idx + 1)}
         className="w-full h-full object-contain"
       />
     </div>

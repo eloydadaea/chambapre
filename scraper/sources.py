@@ -189,6 +189,16 @@ ATS_AND_PUBLIC_SOURCES: list[dict] = [
         "sector": "privado",
         "enabled": False,
     },
+    {
+        "name": "BCP / Grupo Credicorp vía ManpowerGroup (Avature)",
+        "provider": "avature",
+        # /practicantes es un formulario directo de postulación (0 enlaces de listado) y /careers está bloqueado en robots.txt.
+        # Capturar sus enlaces ?jobId= vía Google Alerts RSS: site:linkedin.com/posts "manpowergrouppe.avature.net/practicantes"
+        "url": "https://manpowergrouppe.avature.net/practicantes",
+        "link_selector": "a[href*='jobId=']",
+        "sector": "privado",
+        "enabled": False,
+    },
 ]
 
 # =============================================================================
@@ -213,6 +223,7 @@ OFFICIAL_APPLY_DOMAINS: tuple[str, ...] = (
     "forms.gle",
     "docs.google.com/forms",
     "typeform.com",
+    "avature.net",
     "myworkdayjobs.com",
     "hiringroom.com",
     "airavirtual.com",
