@@ -51,6 +51,8 @@ export interface Internship {
   featuredUntil?: string;
   status?: InternshipStatus;
   wantsFeatured?: boolean;
+  sourceReferenceUrl?: string;
+  dedupHash?: string;
   publishedAt: string; // ISO YYYY-MM-DD
 }
 

@@ -34,6 +34,7 @@ interface LocalUserRecord {
 interface AuthContextValue {
   user: AuthUser | null;
   profile: UserProfile | null;
+  isAdmin: boolean;
   loading: boolean;
   isSupabaseConfigured: boolean;
   signUpWithEmail: (input: {
@@ -138,6 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { setTheme } = useTheme();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const loadSupabaseProfile = useCallback(
@@ -153,6 +155,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         sbUser.app_metadata?.provider === 'google' ? 'google' : 'email';
 
       setUser({ id: sbUser.id, email, provider });
+
+      // Validar permiso de administrador directamente en Supabase vía RPC (sin hardcodear correos)
+      try {
+        const { data: adminFlag, error: adminErr } = await supabase.rpc('is_chambapre_admin');
+        setIsAdmin(!adminErr && adminFlag === true);
+      } catch {
+        setIsAdmin(false);
+      }
 
       // Acreditar referido automáticamente si el usuario llegó con ?ref=CODIGO
       const pendingRef = getStoredReferredBy();
@@ -219,6 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           } else {
             setUser(null);
             setProfile(null);
+            setIsAdmin(false);
           }
         });
 
@@ -394,6 +405,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setUser(null);
     setProfile(null);
+    setIsAdmin(false);
   }, []);
 
   const updateProfile = useCallback(
@@ -522,12 +534,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     setUser(null);
     setProfile(null);
+    setIsAdmin(false);
   }, [user]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       profile,
+      isAdmin,
       loading,
       isSupabaseConfigured,
       signUpWithEmail,
@@ -542,6 +556,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       user,
       profile,
+      isAdmin,
       loading,
       signUpWithEmail,
       signInWithEmail,

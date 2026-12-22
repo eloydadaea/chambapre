@@ -45,6 +45,8 @@ interface InternshipRow {
   featured_until?: string | null;
   status?: Internship['status'] | null;
   wants_featured?: boolean | null;
+  source_reference_url?: string | null;
+  dedup_hash?: string | null;
   published_at: string;
 }
 
@@ -79,6 +81,8 @@ function mapRowToInternship(row: InternshipRow): Internship {
     featuredUntil: row.featured_until ?? undefined,
     status: row.status ?? 'published',
     wantsFeatured: Boolean(row.wants_featured),
+    sourceReferenceUrl: row.source_reference_url ?? undefined,
+    dedupHash: row.dedup_hash ?? undefined,
     publishedAt: row.published_at,
   };
 }
@@ -113,6 +117,8 @@ function mapInternshipToRow(item: Internship): Omit<InternshipRow, 'id'> {
     featured_until: item.featuredUntil ?? null,
     status: item.status ?? 'published',
     wants_featured: Boolean(item.wantsFeatured),
+    source_reference_url: item.sourceReferenceUrl?.trim() || null,
+    dedup_hash: item.dedupHash ?? null,
     published_at: item.publishedAt,
   };
 }

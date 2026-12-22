@@ -11,9 +11,11 @@ import {
   Download,
   Edit3,
   Eraser,
+  ExternalLink,
   FilePlus2,
   Images,
   Inbox,
+  Link2,
   LogOut,
   RotateCcw,
   Sparkles,
@@ -318,11 +320,18 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
   const [activeTab, setActiveTab] = useState<
     'cms' | 'drafts' | 'instagram' | 'payments' | 'analytics'
   >('cms');
-  const [inputMode, setInputMode] = useState<'form' | 'json'>('form');
+  const [inputMode, setInputMode] = useState<'form' | 'import' | 'json'>('form');
   const [allInternships, setAllInternships] = useState<Internship[]>([]);
   const [analyticsEvents, setAnalyticsEvents] = useState<AnalyticsEvent[]>([]);
   const [userPlanStats, setUserPlanStats] = useState<UserPlanStats | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+
+  // Quick Post/Forms Importer state
+  const [importRawText, setImportRawText] = useState('');
+  const [importApplyUrl, setImportApplyUrl] = useState('');
+  const [importRefUrl, setImportRefUrl] = useState('');
+  const [parsingJob, setParsingJob] = useState(false);
+  const [importWarning, setImportWarning] = useState<string | null>(null);
 
   const internships = useMemo(
     () => allInternships.filter((i) => (i.status ?? 'published') === 'published'),
@@ -475,6 +484,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
       modality: item.modality,
       area: item.area,
       cityRegion: item.cityRegion,
+      zone: item.zone,
       locationDetail: item.locationDetail,
       deadline: item.deadline,
       stipend: item.stipend || '',
@@ -485,11 +495,108 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
       applyUrl: item.applyUrl || '',
       applyEmail: item.applyEmail || '',
       applySubject: item.applySubject || '',
+      sourceReferenceUrl: item.sourceReferenceUrl || '',
     });
     setResponsibilitiesText(item.responsibilities.join('\n'));
     setRequirementsText(item.requirements.join('\n'));
     setBenefitsText(item.benefits.join('\n'));
     setStatusMsg({ type: 'ok', text: `Editando "${item.title}"` });
+  };
+
+  const handleParseJobFromPostOrUrl = async () => {
+    setStatusMsg(null);
+    setImportWarning(null);
+    if (!importRawText.trim() && !importApplyUrl.trim()) {
+      setStatusMsg({
+        type: 'err',
+        text: 'Pega el texto del post o ingresa la URL oficial de postulación.',
+      });
+      return;
+    }
+
+    setParsingJob(true);
+    try {
+      const res = await fetch('/api/parse-job', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rawText: importRawText.trim(),
+          applyUrl: importApplyUrl.trim(),
+          referenceUrl: importRefUrl.trim(),
+        }),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as Partial<InternshipInput> & {
+          es_valida?: boolean;
+          motivo_descarte?: string;
+        };
+        const merged: InternshipInput = {
+          ...DEFAULT_FORM,
+          ...data,
+          applyUrl: data.applyUrl || importApplyUrl.trim(),
+          sourceReferenceUrl: data.sourceReferenceUrl || importRefUrl.trim(),
+          deadline:
+            data.deadline && /^\d{4}-\d{2}-\d{2}$/.test(data.deadline)
+              ? data.deadline
+              : DEFAULT_FORM.deadline,
+        };
+        setForm(merged);
+        setResponsibilitiesText((merged.responsibilities || []).join('\n'));
+        setRequirementsText((merged.requirements || []).join('\n'));
+        setBenefitsText((merged.benefits || []).join('\n'));
+        setInputMode('form');
+        if (data.es_valida === false) {
+          setImportWarning(
+            `Advertencia de IA: ${data.motivo_descarte || 'Esta oferta podría no cumplir criterios de práctica en Perú.'} Revisa antes de publicar.`
+          );
+        }
+        setStatusMsg({
+          type: 'ok',
+          text: 'Campos extraídos con Gemini y precargados en el formulario. Revisa todo antes de publicar.',
+        });
+        return;
+      }
+
+      // Graceful local fallback when running without GEMINI_API_KEY
+      const firstLine = importRawText.split(/\r?\n/).find((l) => l.trim().length > 4)?.trim() || '';
+      const emailFound = importRawText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)?.[0] || '';
+      const isPro = /\b(profesional|egresad[oa]|bachiller)\b/i.test(importRawText);
+      const isPublic = /\b(sunat|bcrp|osinergmin|servir|ministerio|d\.?l\.?\s*1401|\.gob\.pe)\b/i.test(
+        `${importRawText} ${importApplyUrl}`
+      );
+      const isRemote = /\b(100%\s*remoto|modalidad\s*remota|remoto)\b/i.test(importRawText);
+      const isPresencial = /\b(presencial)\b/i.test(importRawText);
+
+      const fallbackItem: InternshipInput = {
+        ...DEFAULT_FORM,
+        title: firstLine.slice(0, 85) || 'Practicante (completar título)',
+        company: 'Completar empresa',
+        companyInitials: 'CP',
+        type: isPro ? 'pro' : 'pre',
+        sector: isPublic ? 'publico' : 'privado',
+        modality: isRemote ? 'remoto' : isPresencial ? 'presencial' : 'hibrido',
+        cityRegion: isRemote ? 'Remoto' : 'Lima',
+        locationDetail: isRemote ? '100% Remoto (Perú)' : 'Lima, Perú',
+        summary: importRawText.trim().slice(0, 260),
+        applyUrl: importApplyUrl.trim(),
+        applyEmail: emailFound,
+        sourceReferenceUrl: importRefUrl.trim(),
+      };
+      setForm(fallbackItem);
+      setInputMode('form');
+      setStatusMsg({
+        type: 'ok',
+        text: 'Precargado con extracción local rápida (configura GEMINI_API_KEY en Vercel para extracción completa con IA). Revisa y completa los campos.',
+      });
+    } catch {
+      setStatusMsg({
+        type: 'err',
+        text: 'No se pudo conectar con /api/parse-job. Puedes llenar el formulario o pegar JSON.',
+      });
+    } finally {
+      setParsingJob(false);
+    }
   };
 
   const handleSaveForm = async (e: FormEvent) => {
@@ -520,6 +627,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean),
+      sourceReferenceUrl: form.sourceReferenceUrl?.trim() || undefined,
     };
 
     try {
@@ -764,7 +872,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
               }`}
             >
               <Inbox className="w-3.5 h-3.5" />
-              Borradores ({draftInternships.length})
+              Pendientes ({draftInternships.length})
             </button>
             <button
               id="tab-instagram"
@@ -845,7 +953,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                 <h2 className="font-display font-bold text-lg text-[#1C1917]">
                   {editingId ? 'Editar convocatoria' : 'Nueva convocatoria'}
                 </h2>
-                <div className="inline-flex rounded-xl bg-[#FAF6EE] border border-[#E7DFD1] p-1">
+                <div className="inline-flex flex-wrap rounded-xl bg-[#FAF6EE] border border-[#E7DFD1] p-1 gap-0.5">
                   <button
                     type="button"
                     onClick={() => setInputMode('form')}
@@ -854,6 +962,17 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                     }`}
                   >
                     Formulario
+                  </button>
+                  <button
+                    id="btn-mode-import"
+                    type="button"
+                    onClick={() => setInputMode('import')}
+                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold ${
+                      inputMode === 'import' ? 'bg-white text-[#1C1917] shadow-2xs' : 'text-[#78716C]'
+                    }`}
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    Importar texto / URL
                   </button>
                   <button
                     id="btn-mode-json"
@@ -869,7 +988,99 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                 </div>
               </div>
 
-              {inputMode === 'json' ? (
+              {inputMode === 'import' ? (
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-2xl bg-[#FFF7ED] border border-[#FED7AA] text-xs text-[#9A3412] space-y-1">
+                    <p className="font-bold">
+                      Importador rápido para posts de LinkedIn + Microsoft/Google Forms o portales ATS
+                    </p>
+                    <p>
+                      Pega el texto completo del post (requisitos, carreras, ciclo) y opcionalmente
+                      el enlace directo al Form o portal oficial. Gemini normalizará los campos y
+                      precargará el formulario para tu revisión <strong>sin publicar automáticamente</strong>.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="import-raw-text"
+                      className="block text-xs font-bold text-[#1C1917] mb-1"
+                    >
+                      Texto completo del post u oferta
+                    </label>
+                    <textarea
+                      id="import-raw-text"
+                      rows={7}
+                      value={importRawText}
+                      onChange={(e) => setImportRawText(e.target.value)}
+                      placeholder="Pega aquí el post de LinkedIn (ej. BCP busca Practicante Preprofesional de Ingeniería Industrial, 7mo-9no ciclo, híbrido La Molina, Excel intermedio...) o la descripción de la oferta..."
+                      className="w-full p-3 rounded-2xl bg-[#FFFDF8] border border-[#D6C7B2] text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#C2590A]/30"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="import-apply-url"
+                        className="block text-xs font-bold text-[#1C1917] mb-1"
+                      >
+                        URL de postulación directa (opcional)
+                      </label>
+                      <input
+                        id="import-apply-url"
+                        type="url"
+                        value={importApplyUrl}
+                        onChange={(e) => setImportApplyUrl(e.target.value)}
+                        placeholder="https://forms.office.com/... o portal oficial"
+                        className="w-full px-3 py-2 rounded-xl bg-[#FFFDF8] border border-[#D6C7B2] text-xs sm:text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="import-ref-url"
+                        className="block text-xs font-bold text-[#1C1917] mb-1"
+                      >
+                        URL del post original — referencia interna (opcional)
+                      </label>
+                      <input
+                        id="import-ref-url"
+                        type="url"
+                        value={importRefUrl}
+                        onChange={(e) => setImportRefUrl(e.target.value)}
+                        placeholder="https://www.linkedin.com/posts/..."
+                        className="w-full px-3 py-2 rounded-xl bg-[#FFFDF8] border border-[#D6C7B2] text-xs sm:text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <button
+                      id="btn-parse-job-ai"
+                      type="button"
+                      disabled={parsingJob}
+                      onClick={handleParseJobFromPostOrUrl}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#C2590A] hover:bg-[#A34806] disabled:opacity-60 text-white text-xs sm:text-sm font-bold transition-colors"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      {parsingJob
+                        ? 'Extrayendo con Gemini...'
+                        : 'Extraer con IA y precargar formulario'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImportRawText('');
+                        setImportApplyUrl('');
+                        setImportRefUrl('');
+                        setImportWarning(null);
+                      }}
+                      className="px-3.5 py-2.5 rounded-xl border border-[#E7DFD1] text-xs font-bold text-[#57534E] hover:bg-[#FAF6EE]"
+                    >
+                      Limpiar
+                    </button>
+                  </div>
+                </div>
+              ) : inputMode === 'json' ? (
                 <div className="space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs text-[#57534E]">
@@ -971,6 +1182,11 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                 </div>
               ) : (
                 <form onSubmit={handleSaveForm} className="space-y-4">
+                  {importWarning && (
+                    <div className="p-3 rounded-2xl bg-[#FEF3C7] border border-[#FCD34D] text-xs text-[#92400E] font-medium">
+                      {importWarning}
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-[#1C1917] mb-1">
@@ -1198,6 +1414,19 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                         className="w-full px-3 py-2 rounded-xl bg-[#FFFDF8] border border-[#D6C7B2] text-xs sm:text-sm"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[#1C1917] mb-1">
+                      URL de referencia interna — post original (opcional, no visible al público)
+                    </label>
+                    <input
+                      type="url"
+                      value={form.sourceReferenceUrl || ''}
+                      onChange={(e) => setForm({ ...form, sourceReferenceUrl: e.target.value })}
+                      placeholder="https://www.linkedin.com/posts/... (útil si el Forms cierra rápido)"
+                      className="w-full px-3 py-2 rounded-xl bg-[#FFFDF8] border border-[#D6C7B2] text-xs sm:text-sm"
+                    />
                   </div>
 
                   {/* Color & Initials */}
@@ -1868,21 +2097,21 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
         </div>
       )}
 
-      {/* TAB 4: BORRADORES (/publicar y scrapers) */}
+      {/* TAB 4: PENDIENTES (/publicar y pipeline de ingesta) */}
       {activeTab === 'drafts' && (
         <div className="mt-6 surface-card rounded-3xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display font-bold text-lg text-[#1C1917]">
-              Borradores pendientes de revisión ({draftInternships.length})
+              Pendientes de aprobación ({draftInternships.length})
             </h2>
             <span className="text-xs text-[#78716C]">
-              Enviados desde <code className="font-mono">/publicar</code> o automatizaciones
+              Enviados desde <code className="font-mono">/publicar</code> o el pipeline automático (<code className="font-mono">status = draft</code>)
             </span>
           </div>
 
           {draftInternships.length === 0 ? (
             <p className="text-sm text-[#78716C] py-8 text-center">
-              No hay borradores pendientes por revisar en este momento.
+              No hay convocatorias pendientes de revisión en este momento.
             </p>
           ) : (
             <div className="divide-y divide-[#F3ECE0]">
@@ -1894,6 +2123,9 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold text-[#1C1917]">{draft.title}</span>
+                      <span className="px-2 py-0.5 rounded-md bg-[#FAF6EE] border border-[#E7DFD1] text-[10px] font-bold uppercase text-[#57534E]">
+                        {draft.type === 'pre' ? 'Pre' : 'Pro'}
+                      </span>
                       {draft.wantsFeatured && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FEF3C7] border border-[#FCD34D] text-[10px] font-extrabold text-[#92400E]">
                           <Star className="w-3 h-3 fill-[#D97706] text-[#D97706]" />
@@ -1905,12 +2137,46 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                       <strong>{draft.company}</strong> • {draft.area} • {draft.locationDetail} •
                       Cierra {draft.deadline}
                     </p>
-                    {draft.applyEmail && (
-                      <p className="text-[11px] text-[#78716C] font-mono">{draft.applyEmail}</p>
-                    )}
+                    <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                      {draft.applyUrl && (
+                        <a
+                          href={draft.applyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C2590A] hover:underline"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          Enlace de postulación
+                        </a>
+                      )}
+                      {draft.sourceReferenceUrl && (
+                        <a
+                          href={draft.sourceReferenceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#57534E] hover:text-[#1C1917] hover:underline"
+                        >
+                          <Link2 className="w-3 h-3" />
+                          Ver post original (referencia)
+                        </a>
+                      )}
+                      {draft.applyEmail && (
+                        <span className="text-[11px] text-[#78716C] font-mono">
+                          {draft.applyEmail}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleLoadEdit(draft)}
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#FAF6EE] hover:bg-[#F3ECE0] text-[#1C1917] border border-[#D6C7B2] text-xs font-bold transition-colors"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      Editar
+                    </button>
                     <button
                       type="button"
                       onClick={async () => {

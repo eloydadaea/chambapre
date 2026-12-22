@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Moon,
   Search,
+  ShieldCheck,
   Sun,
   User,
   UserCheck,
@@ -24,7 +25,7 @@ import { Mascot } from './Mascot';
 export function Navbar() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { user, profile, signOut, updateProfile } = useAuth();
+  const { user, profile, isAdmin, signOut, updateProfile } = useAuth();
   const { isPro, applications } = usePlan();
   const { resolvedTheme, toggleQuickTheme } = useTheme();
 
@@ -233,6 +234,17 @@ export function Navbar() {
                     <Crown className="w-3.5 h-3.5 text-[#D97706]" />
                     Planes
                   </Link>
+                  {isAdmin && (
+                    <Link
+                      id="nav-user-admin-link"
+                      to="/admin"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-[#92400E] bg-[#FEF3C7]/60 hover:bg-[#FEF3C7] mt-0.5"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#C2590A]" />
+                      Panel Admin
+                    </Link>
+                  )}
                   <div className="my-1 border-t border-[#E7DFD1]" />
                   <button
                     type="button"
@@ -353,6 +365,22 @@ export function Navbar() {
             <Crown className="w-4 h-4 shrink-0" />
             {isPro ? 'Pase Postulante Activo' : 'Pase Postulante (Pro)'}
           </Link>
+
+          {isAdmin && (
+            <Link
+              id="nav-mobile-admin-link"
+              to="/admin"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-bold border transition-colors ${
+                pathname === '/admin'
+                  ? 'bg-[#1C1917] text-white border-[#1C1917]'
+                  : 'bg-[#FFF7ED] text-[#9A3412] border-[#FED7AA] hover:bg-[#FFEDD5]'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0 text-[#C2590A]" />
+              Panel Admin
+            </Link>
+          )}
 
           {user && (
             <button
