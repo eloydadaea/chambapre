@@ -43,8 +43,7 @@ GOOGLE_ALERTS_RSS_FEEDS: list[dict[str, str]] = [
             'site:linkedin.com/posts "BCP" ("practicante" OR "prácticas") '
             '("forms" OR "office.com" OR "docs.google.com")'
         ),
-        # Pega aquí tu URL de Google Alerts RSS (ej. "https://www.google.com/alerts/feeds/...")
-        "rss_url": "",
+        "rss_url": "https://www.google.com/alerts/feeds/16786128930435232013/2045976786807621412",
         "kind": "linkedin_post_alert",
     },
     {
@@ -53,19 +52,19 @@ GOOGLE_ALERTS_RSS_FEEDS: list[dict[str, str]] = [
             'site:linkedin.com/posts ("practicante preprofesional" OR "practicante profesional") '
             'Lima ("forms.office" OR "forms.gle" OR "docs.google.com/forms")'
         ),
-        "rss_url": "",
+        "rss_url": "https://www.google.com/alerts/feeds/16786128930435232013/14677825285800068371",
         "kind": "linkedin_post_alert",
     },
     {
         "name": "Portales — Bumeran Perú Prácticas",
-        "query_sugerida": 'site:bumeran.com.pe ("practicante preprofesional" OR "practicante profesional")',
-        "rss_url": "",
+        "query_sugerida": 'site:bumeran.com.pe "practicante" Lima',
+        "rss_url": "https://www.google.com/alerts/feeds/16786128930435232013/17307126344454662086",
         "kind": "portal_alert",
     },
     {
         "name": "Portales — LinkedIn Jobs Perú Prácticas",
-        "query_sugerida": 'site:linkedin.com/jobs ("practicante preprofesional" OR "practicante profesional") Perú',
-        "rss_url": "",
+        "query_sugerida": 'site:linkedin.com/jobs ("practicante preprofesional" OR "practicante profesional") Peru',
+        "rss_url": "https://www.google.com/alerts/feeds/16786128930435232013/2045976786807620570",
         "kind": "portal_alert",
     },
 ]
