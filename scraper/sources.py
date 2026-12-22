@@ -343,6 +343,17 @@ class PoliteHttpClient:
             return None
 
 
+def is_too_old(text: str) -> bool:
+    """Descarta publicaciones antiguas ('hace X año/años' o 'hace 2+ meses')."""
+    lower = (text or "").lower()
+    if re.search(r"hace\s+\d+\s+a[ñn]o", lower):
+        return True
+    match_meses = re.search(r"hace\s+(\d+)\s+mes", lower)
+    if match_meses and int(match_meses.group(1)) >= 2:
+        return True
+    return False
+
+
 def unwrap_google_alert_url(url: str) -> str:
     """Extrae la URL real desde enlaces de redirección de Google Alerts."""
     parsed = urlparse(url)
@@ -538,6 +549,10 @@ def fetch_ats_items(client: PoliteHttpClient, max_items: int) -> list[RawOfferCa
 
             link_text = a.get_text(" ", strip=True)
             if not any(kw in (link_text + " " + full_url).lower() for kw in ("practic", "intern", "preprofesional", "profesional")):
+                continue
+
+            if is_too_old(link_text):
+                logger.info("Omitiendo vacante antigua (%s): %s", src["name"], link_text[:80])
                 continue
 
             detail_resp = client.get(full_url, check_robots=True)
