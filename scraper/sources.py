@@ -70,47 +70,121 @@ GOOGLE_ALERTS_RSS_FEEDS: list[dict[str, str]] = [
 ]
 
 # =============================================================================
-# 2. PORTALES ATS Y SECTOR PÚBLICO (EDITABLES)
+# 2. PORTALES ATS Y SECTOR PÚBLICO (VERIFICADOS EN PERÚ)
 # =============================================================================
-# Activa cada fuente cambiando "enabled": True y ajustando su URL pública.
+# Solo tienen "enabled": True los portales verificados con PoliteHttpClient:
+# - permitidos por robots.txt,
+# - sin bloqueo de login/anti-bot,
+# - devuelven enlaces reales de prácticas en HTML estático (requests + BS4).
 # =============================================================================
 ATS_AND_PUBLIC_SOURCES: list[dict] = [
+    # --- ACTIVOS (VERIFICADOS) ---
+    {
+        "name": "KPMG Perú (HiringRoom)",
+        "provider": "hiringroom",
+        "url": "https://kpmgperu.hiringroom.com/jobs",
+        "link_selector": "a[href*='/jobs/get_vacancy/']",
+        "sector": "privado",
+        "enabled": True,
+    },
+    {
+        "name": "Compartamos Banco Perú (HiringRoom)",
+        "provider": "hiringroom",
+        "url": "https://compartamosbanco.hiringroom.com/jobs",
+        "link_selector": "a[href*='/jobs/get_vacancy/']",
+        "sector": "privado",
+        "enabled": True,
+    },
+    {
+        "name": "Diners Club Perú (HiringRoom)",
+        "provider": "hiringroom",
+        "url": "https://dinersclubperu.hiringroom.com/jobs",
+        "link_selector": "a[href*='/jobs/get_vacancy/']",
+        "sector": "privado",
+        "enabled": True,
+    },
+    {
+        "name": "Protecta Security Perú (HiringRoom)",
+        "provider": "hiringroom",
+        "url": "https://protectasecurity.hiringroom.com/jobs",
+        "link_selector": "a[href*='/jobs/get_vacancy/']",
+        "sector": "privado",
+        "enabled": True,
+    },
+    {
+        "name": "Bitel Perú (HiringRoom)",
+        "provider": "hiringroom",
+        "url": "https://bitel.hiringroom.com/jobs",
+        "link_selector": "a[href*='/jobs/get_vacancy/']",
+        "sector": "privado",
+        "enabled": True,
+    },
+    {
+        "name": "Gilat Networks Perú (HiringRoom)",
+        "provider": "hiringroom",
+        "url": "https://gilatperu.hiringroom.com/jobs",
+        "link_selector": "a[href*='/jobs/get_vacancy/']",
+        "sector": "privado",
+        "enabled": True,
+    },
+    {
+        "name": "Ajinomoto del Perú (HiringRoom)",
+        "provider": "hiringroom",
+        "url": "https://ajinomoto.hiringroom.com/jobs",
+        "link_selector": "a[href*='/jobs/get_vacancy/']",
+        "sector": "privado",
+        "enabled": True,
+    },
+    {
+        "name": "AENZA / UNNA / Cumbra Perú (HiringRoom)",
+        "provider": "hiringroom",
+        "url": "https://aenza.hiringroom.com/jobs",
+        "link_selector": "a[href*='/jobs/get_vacancy/']",
+        "sector": "privado",
+        "enabled": True,
+    },
+    {
+        "name": "Khana Consultores Perú (HiringRoom)",
+        "provider": "hiringroom",
+        "url": "https://khanaconsultores.hiringroom.com/jobs",
+        "link_selector": "a[href*='/jobs/get_vacancy/']",
+        "sector": "privado",
+        "enabled": True,
+    },
+    # --- INACTIVOS (BLOQUEO WAF / SPA JS / SIN PRÁCTICAS ACTIVAS HOY) ---
     {
         "name": "Talento Perú (SERVIR — Sector Público)",
         "provider": "servir",
+        # Bloqueado por WAF/403 desde IPs cloud (www.servir.gob.pe devuelve error WAF y app.servir.gob.pe HTTP 403).
+        # Alternativa recomendada: Google Alerts RSS con site:gob.pe "convocatoria" "practicante".
         "url": "https://www.servir.gob.pe/talento-peru/",
         "link_selector": "a[href*='convocatoria'], a[href*='practica']",
         "sector": "publico",
         "enabled": False,
     },
     {
-        "name": "HiringRoom — Ejemplo Empresa Perú",
+        "name": "BCRP — Banco Central de Reserva del Perú (HiringRoom)",
         "provider": "hiringroom",
-        "url": "https://ejemploempresa.hiringroom.com/jobs",
+        # Verificado robots=True y HTTP 200, pero sin vacantes de prácticas publicadas hoy.
+        "url": "https://bcrp.hiringroom.com/jobs",
         "link_selector": "a[href*='/jobs/get_vacancy/']",
-        "sector": "privado",
+        "sector": "publico",
         "enabled": False,
     },
     {
-        "name": "Airavirtual — Ejemplo Empresa Perú",
+        "name": "Grupo Auna Perú (Airavirtual)",
         "provider": "airavirtual",
-        "url": "https://login.airavirtual.com/offer_list/ejemplo",
-        "link_selector": "a[href*='offer_detail']",
+        # Portal SPA renderizado por JS (0 enlaces en HTML estático con requests + BeautifulSoup).
+        "url": "https://jobs.airavirtual.com/grupo_auna",
+        "link_selector": "a[href*='postula']",
         "sector": "privado",
         "enabled": False,
     },
     {
-        "name": "Workday — Ejemplo Corporativo Perú",
+        "name": "BBVA Perú (Workday)",
         "provider": "workday",
-        "url": "https://ejemplo.wd5.myworkdayjobs.com/es/External",
-        "link_selector": "a[href*='/job/']",
-        "sector": "privado",
-        "enabled": False,
-    },
-    {
-        "name": "SAP SuccessFactors — Ejemplo Corporativo Perú",
-        "provider": "successfactors",
-        "url": "https://careers.ejemplo.com/search/?q=practicante",
+        # Devuelve HTTP 429 (rate-limit) / renderizado por JS; monitorear vía Google Alerts RSS.
+        "url": "https://bbva.wd3.myworkdayjobs.com/es/BBVA",
         "link_selector": "a[href*='/job/']",
         "sector": "privado",
         "enabled": False,
@@ -120,11 +194,7 @@ ATS_AND_PUBLIC_SOURCES: list[dict] = [
 # =============================================================================
 # 3. WEB EXTERNA USADA SOLO COMO "RADAR"
 # =============================================================================
-# Pega aquí la URL de la web "radar" que lista convocatorias recientes.
-# El adaptador la usa SOLO para descubrir convocatorias nuevas y busca dentro
-# de cada ficha el ENLACE OFICIAL DE POSTULACIÓN (Workday, HiringRoom,
-# Airavirtual, Forms, portal de la empresa o correo oficial) en lugar de enlazar
-# a la página agregadora llena de anuncios.
+# Desactivado: practicas.pe oculta los enlaces oficiales detrás de modales JS/anuncios.
 # =============================================================================
 RADAR_SOURCES: list[dict] = [
     {
@@ -133,7 +203,7 @@ RADAR_SOURCES: list[dict] = [
         "item_link_selector": "article a[href], h2 a[href], h3 a[href], a[href*='/practicas-']",
         "keywords": ["practicante", "prácticas", "practicas", "preprofesional", "profesional"],
         "max_pages_to_inspect": 8,
-        "enabled": True,
+        "enabled": False,
     },
 ]
 
