@@ -2062,11 +2062,21 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                         <button
                           type="button"
                           onClick={async () => {
-                            await approvePaymentRequest(req.id);
-                            setStatusMsg({
-                              type: 'ok',
-                              text: `Pago ${req.operationCode} aprobado y Pase Postulante activado para ${req.email}.`,
-                            });
+                            try {
+                              await approvePaymentRequest(req.id);
+                              setStatusMsg({
+                                type: 'ok',
+                                text: `Pago ${req.operationCode} aprobado y Pase Postulante activado en Supabase para ${req.email}.`,
+                              });
+                            } catch (err) {
+                              setStatusMsg({
+                                type: 'err',
+                                text:
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'No se pudo activar el Pase Postulante en Supabase.',
+                              });
+                            }
                           }}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#047857] hover:bg-[#065F46] text-white text-xs font-bold transition-colors"
                         >
@@ -2076,11 +2086,21 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                         <button
                           type="button"
                           onClick={async () => {
-                            await rejectPaymentRequest(req.id);
-                            setStatusMsg({
-                              type: 'err',
-                              text: `Solicitud ${req.operationCode} marcada como rechazada.`,
-                            });
+                            try {
+                              await rejectPaymentRequest(req.id);
+                              setStatusMsg({
+                                type: 'ok',
+                                text: `Solicitud ${req.operationCode} marcada como rechazada.`,
+                              });
+                            } catch (err) {
+                              setStatusMsg({
+                                type: 'err',
+                                text:
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'No se pudo rechazar la solicitud en Supabase.',
+                              });
+                            }
                           }}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] border border-[#FECACA] text-xs font-bold transition-colors"
                         >

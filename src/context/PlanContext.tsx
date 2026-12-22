@@ -143,6 +143,7 @@ interface PlanContextValue {
   setDevProOverride: (enabled: boolean) => void;
 
   paymentRequests: PaymentRequest[];
+  refreshPlan: () => Promise<void>;
   refreshPayments: () => Promise<void>;
   submitPaymentRequest: (input: {
     email: string;
@@ -175,6 +176,53 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     setApplications(list);
   }, []);
 
+  const refreshPlan = useCallback(async () => {
+    if (isSupabaseConfigured && supabase && authUser?.id) {
+      const { data: planRow, error } = await supabase
+        .from('user_plans')
+        .select('*')
+        .eq('user_id', authUser.id)
+        .maybeSingle();
+
+      if (error) return;
+
+      const monthKey = getCurrentMonthKey();
+      if (!planRow) {
+        const defaultFree: LocalPlanState = {
+          plan: 'free',
+          proExpiresAt: null,
+          cvAnalysesUsedMonth: 0,
+          lastResetMonth: monthKey,
+          referralCode: readLocalPlan().referralCode,
+          referralsCount: 0,
+        };
+        setPlanState(defaultFree);
+        writeLocalPlan(defaultFree);
+        return;
+      }
+
+      const expired = planRow.pro_expires_at
+        ? new Date(planRow.pro_expires_at) < new Date()
+        : false;
+      const synced: LocalPlanState = {
+        plan: expired ? 'free' : planRow.plan === 'pro' ? 'pro' : 'free',
+        proExpiresAt: expired ? null : planRow.pro_expires_at,
+        cvAnalysesUsedMonth:
+          planRow.last_reset_month === monthKey ? Number(planRow.cv_analyses_used_month || 0) : 0,
+        lastResetMonth: monthKey,
+        referralCode: planRow.referral_code || readLocalPlan().referralCode,
+        referralsCount: Number(planRow.referrals_count ?? 0),
+      };
+      setPlanState(synced);
+      writeLocalPlan(synced);
+      return;
+    }
+
+    if (!authUser) {
+      setPlanState(readLocalPlan());
+    }
+  }, [authUser]);
+
   const refreshPayments = useCallback(async () => {
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
@@ -202,35 +250,24 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refreshApplications();
     refreshPayments();
+    refreshPlan();
+  }, [authUser, refreshApplications, refreshPayments, refreshPlan]);
 
-    // Sync user_plans from Supabase for the authenticated user
-    if (isSupabaseConfigured && supabase && authUser?.id) {
-      supabase
-        .from('user_plans')
-        .select('*')
-        .eq('user_id', authUser.id)
-        .maybeSingle()
-        .then(({ data: planRow }) => {
-          if (!planRow) return;
-          const monthKey = getCurrentMonthKey();
-          const expired = planRow.pro_expires_at
-            ? new Date(planRow.pro_expires_at) < new Date()
-            : false;
-          setPlanState((prev) => ({
-            ...prev,
-            plan: expired ? 'free' : planRow.plan === 'pro' ? 'pro' : 'free',
-            proExpiresAt: expired ? null : planRow.pro_expires_at,
-            cvAnalysesUsedMonth:
-              planRow.last_reset_month === monthKey ? Number(planRow.cv_analyses_used_month || 0) : 0,
-            lastResetMonth: monthKey,
-            referralCode: planRow.referral_code || prev.referralCode,
-            referralsCount: Number(planRow.referrals_count ?? prev.referralsCount),
-          }));
-        });
-    } else if (!authUser) {
-      setPlanState(readLocalPlan());
-    }
-  }, [authUser, refreshApplications, refreshPayments]);
+  // Refrescar plan desde Supabase al volver a la pestaña para evitar estado viejo en caché
+  useEffect(() => {
+    if (!isSupabaseConfigured || !authUser?.id) return;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshPlan();
+      }
+    };
+    window.addEventListener('focus', refreshPlan);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('focus', refreshPlan);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [authUser?.id, refreshPlan]);
 
   const effectivePlan: PlanTier = devProOverride ? 'pro' : planState.plan;
   const isPro = effectivePlan === 'pro';
@@ -375,15 +412,75 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       const expiresAt = new Date(Date.now() + days * 86400000).toISOString();
 
       if (isSupabaseConfigured && supabase) {
-        await supabase.from('payment_requests').update({ status: 'approved' }).eq('id', id);
-        if (target?.userId) {
-          await supabase.from('user_plans').upsert({
-            user_id: target.userId,
+        // 1. Intentar RPC atómica approve_payment_request (resuelve user_id por email y verifica admin)
+        const { error: rpcError } = await supabase.rpc('approve_payment_request', {
+          p_request_id: id,
+        });
+
+        const rpcMissing =
+          rpcError &&
+          (rpcError.code === 'PGRST202' ||
+            rpcError.code === '42883' ||
+            rpcError.message.toLowerCase().includes('could not find the function'));
+
+        if (rpcError && !rpcMissing) {
+          throw new Error(`Error al aprobar pago en Supabase: ${rpcError.message}`);
+        }
+
+        // 2. Fallback directo a tablas si aún no se ejecutó fix_payment_approval.sql
+        if (rpcMissing) {
+          let resolvedUserId = target?.userId;
+
+          if (!resolvedUserId && target?.email) {
+            const { data: profileRow, error: profileErr } = await supabase
+              .from('profiles')
+              .select('id')
+              .ilike('email', target.email.trim())
+              .maybeSingle();
+
+            if (profileErr) {
+              throw new Error(
+                `No se pudo buscar el perfil de ${target.email} (revisa política RLS en profiles): ${profileErr.message}`
+              );
+            }
+            resolvedUserId = profileRow?.id;
+          }
+
+          if (!resolvedUserId) {
+            throw new Error(
+              `No se encontró una cuenta vinculada a ${target?.email || 'esta solicitud'}. Ejecuta supabase/migrations/fix_payment_approval.sql en Supabase o verifica que el usuario esté registrado.`
+            );
+          }
+
+          const { error: planErr } = await supabase.from('user_plans').upsert({
+            user_id: resolvedUserId,
             plan: 'pro',
             pro_expires_at: expiresAt,
             last_reset_month: getCurrentMonthKey(),
+            updated_at: new Date().toISOString(),
           });
+
+          if (planErr) {
+            throw new Error(
+              `Error RLS al actualizar user_plans a Pro: ${planErr.message}`
+            );
+          }
+
+          const { error: payErr } = await supabase
+            .from('payment_requests')
+            .update({ status: 'approved', user_id: resolvedUserId })
+            .eq('id', id);
+
+          if (payErr) {
+            throw new Error(
+              `Plan Pro activado, pero falló actualizar payment_requests: ${payErr.message}`
+            );
+          }
         }
+
+        // Refrescar pagos y el plan activo del usuario actual inmediatamente (sin recargar)
+        await Promise.all([refreshPayments(), refreshPlan()]);
+        return;
       }
 
       const nextPayments = paymentRequests.map((item) =>
@@ -393,23 +490,29 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       writeLocalPayments(nextPayments);
 
       // In local fallback mode, approving activates Pro immediately in this browser
-      if (!isSupabaseConfigured) {
-        const nextPlan: LocalPlanState = {
-          ...planState,
-          plan: 'pro',
-          proExpiresAt: expiresAt,
-        };
-        setPlanState(nextPlan);
-        writeLocalPlan(nextPlan);
-      }
+      const nextPlan: LocalPlanState = {
+        ...planState,
+        plan: 'pro',
+        proExpiresAt: expiresAt,
+      };
+      setPlanState(nextPlan);
+      writeLocalPlan(nextPlan);
     },
-    [paymentRequests, planState]
+    [paymentRequests, planState, refreshPayments, refreshPlan]
   );
 
   const rejectPaymentRequest = useCallback(
     async (id: string) => {
       if (isSupabaseConfigured && supabase) {
-        await supabase.from('payment_requests').update({ status: 'rejected' }).eq('id', id);
+        const { error } = await supabase
+          .from('payment_requests')
+          .update({ status: 'rejected' })
+          .eq('id', id);
+        if (error) {
+          throw new Error(`No se pudo rechazar la solicitud en Supabase: ${error.message}`);
+        }
+        await refreshPayments();
+        return;
       }
       const nextPayments = paymentRequests.map((item) =>
         item.id === id ? { ...item, status: 'rejected' as const } : item
@@ -417,7 +520,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       setPaymentRequests(nextPayments);
       writeLocalPayments(nextPayments);
     },
-    [paymentRequests]
+    [paymentRequests, refreshPayments]
   );
 
   const value = useMemo<PlanContextValue>(() => {
@@ -446,6 +549,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       devProOverride,
       setDevProOverride,
       paymentRequests,
+      refreshPlan,
       refreshPayments,
       submitPaymentRequest,
       approvePaymentRequest,
@@ -464,6 +568,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     devProOverride,
     setDevProOverride,
     paymentRequests,
+    refreshPlan,
     refreshPayments,
     submitPaymentRequest,
     approvePaymentRequest,
