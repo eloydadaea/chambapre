@@ -39,6 +39,7 @@ from sources import (
     fetch_google_alert_items,
     fetch_radar_items,
     get_sample_candidates,
+    is_radar_url,
 )
 
 logging.basicConfig(
@@ -93,8 +94,17 @@ class SupabaseIngestClient:
         return urls, hashes
 
     def insert_draft(self, row: dict[str, Any]) -> bool:
-        # Blindaje adicional: nunca insertar como published desde el scraper
+        # Blindaje adicional: nunca insertar como published ni con apply_url de sitio radar
         row["status"] = "draft"
+        apply_url = (row.get("apply_url") or "").strip()
+        if is_radar_url(apply_url):
+            apply_url = ""
+            row["apply_url"] = ""
+        apply_email = (row.get("apply_email") or "").strip()
+        if not apply_url and not apply_email:
+            logger.warning("insert_draft: omitiendo oferta sin apply_url oficial ni apply_email.")
+            return False
+
         endpoint = f"{self.base_url}/rest/v1/internships"
         try:
             resp = requests.post(endpoint, headers=self.headers, json=row, timeout=15)
@@ -228,6 +238,40 @@ def main() -> int:
             continue
 
         row = to_supabase_internship_row(parsed)
+
+        # Validación estricta antes de insertar: nunca permitir dominios radar en apply_url
+        apply_url_val = (row.get("apply_url") or "").strip()
+        if is_radar_url(apply_url_val):
+            logger.info(
+                "[%d/%d] Limpiando apply_url de dominio radar antes de insertar: %s",
+                idx,
+                len(candidates),
+                apply_url_val,
+            )
+            apply_url_val = ""
+            row["apply_url"] = ""
+
+        apply_email_val = (row.get("apply_email") or "").strip()
+        if not apply_url_val and not apply_email_val:
+            reason = "Sin enlace oficial ni correo de postulación (solo enlace de sitio radar)."
+            logger.info(
+                "[%d/%d] Omitida: %s — %s (%s)",
+                idx,
+                len(candidates),
+                row["company"],
+                row["title"],
+                reason,
+            )
+            discarded.append(
+                {
+                    "source": cand.source_name,
+                    "titulo": row["title"],
+                    "empresa": row["company"],
+                    "motivo_descarte": reason,
+                    "parser_mode": parser_mode,
+                }
+            )
+            continue
 
         # Deduplicación post-normalización (por empresa + título ya limpios)
         if row["dedup_hash"] in existing_hashes or (

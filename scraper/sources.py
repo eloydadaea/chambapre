@@ -281,16 +281,51 @@ def extract_emails_from_text(text: str) -> list[str]:
     return re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", text or "")
 
 
+RADAR_BLOCKED_DOMAINS: tuple[str, ...] = ("practicas.pe",)
+
+
+def _strip_www(host: str) -> str:
+    h = (host or "").strip().lower()
+    return h[4:] if h.startswith("www.") else h
+
+
+def get_radar_domains() -> set[str]:
+    """Devuelve todos los dominios raíz configurados como radar (sin 'www.')."""
+    domains: set[str] = {_strip_www(d) for d in RADAR_BLOCKED_DOMAINS if d}
+    for src in RADAR_SOURCES:
+        list_url = (src.get("list_url") or "").strip()
+        if list_url:
+            root = _strip_www(urlparse(list_url).netloc)
+            if root:
+                domains.add(root)
+    return domains
+
+
+def is_radar_url(url: str) -> bool:
+    """Retorna True si la URL pertenece a practicas.pe o a cualquier dominio configurado como radar."""
+    cleaned = (url or "").strip().lower()
+    if not cleaned:
+        return False
+    host = _strip_www(urlparse(cleaned).netloc)
+    for radar_domain in get_radar_domains():
+        if host == radar_domain or host.endswith(f".{radar_domain}") or radar_domain in cleaned:
+            return True
+    return False
+
+
 def pick_official_apply_url(urls: Iterable[str], radar_host: str = "") -> str:
     """Elige el enlace de postulación más oficial, evitando el dominio radar."""
+    radar_root = _strip_www(radar_host)
     cleaned: list[str] = []
     for raw in urls:
         u = raw.strip().rstrip(".,;)")
         if not u.startswith(("http://", "https://")):
             continue
-        host = urlparse(u).netloc.lower()
+        host = _strip_www(urlparse(u).netloc)
         lower_u = u.lower()
-        if radar_host and radar_host in host:
+        if is_radar_url(u):
+            continue
+        if radar_root and (host == radar_root or host.endswith(f".{radar_root}")):
             continue
         if any(skip in host for skip in ("facebook.com", "instagram.com", "tiktok.com", "whatsapp.com", "t.me", "youtube.com", "twitter.com", "x.com")):
             continue

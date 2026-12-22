@@ -14,7 +14,7 @@ import re
 import unicodedata
 from typing import Any, Optional
 
-from sources import RawOfferCandidate
+from sources import RawOfferCandidate, is_radar_url
 
 logger = logging.getLogger("chambapre.gemini_parser")
 
@@ -86,6 +86,7 @@ REGLAS DE EDITORIALIZACIÓN Y FILTRO:
 7. `area` debe ser exactamente una de: {", ".join(VALID_AREAS)}.
 8. `zona_lima` (solo si es en Lima): una de {", ".join(VALID_LIMA_ZONES)} o `null`.
 9. `fecha_limite` en formato `YYYY-MM-DD` (si no aparece en el texto, estima 14 días desde {today_iso}).
+10. `url_postulacion`: SOLO enlaces oficiales directos de postulación (portal de empresa, Workday, HiringRoom, Airavirtual, Microsoft/Google Forms, Typeform, .gob.pe, Bumeran/Computrabajo). NUNCA pongas enlaces de sitios radar/agregadores (como practicas.pe) ni copies `url_referencia` en `url_postulacion`; si no existe enlace oficial directo, devuelve `null`.
 
 ESQUEMA JSON EXACTO:
 {{
@@ -162,9 +163,20 @@ def parse_with_gemini(
     raw_json = (response.text or "").strip()
     parsed = json.loads(raw_json)
 
-    # Asegurar enlaces detectados si Gemini devolvió null
-    if not parsed.get("url_postulacion") and candidate.apply_url:
-        parsed["url_postulacion"] = candidate.apply_url
+    # Limpiar url_postulacion si Gemini devolvió un dominio radar (ej. practicas.pe)
+    raw_apply = str(parsed.get("url_postulacion") or "").strip()
+    if is_radar_url(raw_apply):
+        logger.info("Limpiando url_postulacion de sitio radar devuelta por Gemini: %s", raw_apply)
+        parsed["url_postulacion"] = ""
+
+    # Fallback seguro: SOLO usar candidate.apply_url si NO es radar (NUNCA candidate.reference_url)
+    if not str(parsed.get("url_postulacion") or "").strip():
+        cand_apply = (candidate.apply_url or "").strip()
+        if cand_apply and not is_radar_url(cand_apply):
+            parsed["url_postulacion"] = cand_apply
+        else:
+            parsed["url_postulacion"] = ""
+
     if not parsed.get("correo_postulacion") and candidate.apply_email:
         parsed["correo_postulacion"] = candidate.apply_email
     if not parsed.get("url_referencia") and candidate.reference_url:
@@ -241,7 +253,11 @@ def _heuristic_fallback_parse(candidate: RawOfferCandidate) -> dict[str, Any]:
         or ["Estudiante universitario o egresado según el perfil requerido."],
         "beneficios": ["Seguro FOLA y aprendizaje en equipo multidisciplinario."],
         "fecha_limite": deadline,
-        "url_postulacion": candidate.apply_url or None,
+        "url_postulacion": (
+            candidate.apply_url
+            if (candidate.apply_url and not is_radar_url(candidate.apply_url))
+            else ""
+        ),
         "correo_postulacion": candidate.apply_email or None,
         "url_referencia": candidate.reference_url or None,
         "es_valida": es_valida,
@@ -295,6 +311,10 @@ def to_supabase_internship_row(parsed: dict[str, Any]) -> dict[str, Any]:
     if carreras and not any("carrera" in r.lower() for r in requisitos):
         requisitos.insert(0, f"Carreras: {', '.join(carreras[:5])}" + (f" ({ciclo})" if ciclo else ""))
 
+    raw_apply_url = str(parsed.get("url_postulacion") or "").strip()
+    if is_radar_url(raw_apply_url):
+        raw_apply_url = ""
+
     return {
         "slug": slugify(f"{empresa_corta or empresa}-{titulo}"),
         "title": titulo,
@@ -315,7 +335,7 @@ def to_supabase_internship_row(parsed: dict[str, Any]) -> dict[str, Any]:
         "responsibilities": [str(x).strip() for x in (parsed.get("funciones_clave") or []) if str(x).strip()],
         "requirements": requisitos,
         "benefits": [str(x).strip() for x in (parsed.get("beneficios") or []) if str(x).strip()],
-        "apply_url": str(parsed.get("url_postulacion")).strip() if parsed.get("url_postulacion") else None,
+        "apply_url": raw_apply_url,
         "apply_email": str(parsed.get("correo_postulacion")).strip() if parsed.get("correo_postulacion") else None,
         "source_reference_url": str(parsed.get("url_referencia")).strip() if parsed.get("url_referencia") else None,
         "dedup_hash": compute_dedup_hash(empresa, titulo),
