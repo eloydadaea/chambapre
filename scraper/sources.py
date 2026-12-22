@@ -128,15 +128,12 @@ ATS_AND_PUBLIC_SOURCES: list[dict] = [
 # =============================================================================
 RADAR_SOURCES: list[dict] = [
     {
-        "name": "Radar Principal de Convocatorias Perú",
-        # ---> PEGA AQUÍ LA URL DE TU WEB "RADAR" <---
-        "list_url": "",
-        # Selector CSS de los enlaces a cada convocatoria dentro del listado:
-        "item_link_selector": "article a[href], h2 a[href], h3 a[href]",
-        # Palabras clave que debe contener el título/URL para filtrar solo prácticas:
+        "name": "Radar — practicas.pe (Portada)",
+        "list_url": "https://www.practicas.pe/",
+        "item_link_selector": "article a[href], h2 a[href], h3 a[href], a[href*='/practicas-']",
         "keywords": ["practicante", "prácticas", "practicas", "preprofesional", "profesional"],
         "max_pages_to_inspect": 8,
-        "enabled": False,
+        "enabled": True,
     },
 ]
 
