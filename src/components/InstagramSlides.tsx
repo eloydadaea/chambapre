@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import { CompanyLogo } from './CompanyLogo';
 import type { Internship } from '../types/internship';
 import {
   formatDeadline,
@@ -129,12 +130,14 @@ export const InternshipSlide = forwardRef<HTMLDivElement, InternshipSlideProps>(
         <div className="bg-white border-2 border-[#E7DFD1] rounded-[40px] p-[56px] my-auto shadow-sm flex flex-col justify-between">
           {/* Company Header */}
           <div className="flex items-center gap-6">
-            <div
-              className="w-[104px] h-[104px] rounded-[28px] flex items-center justify-center text-white text-[36px] font-extrabold shrink-0"
-              style={{ backgroundColor: internship.companyAccent || '#047857' }}
-            >
-              {internship.companyInitials}
-            </div>
+            <CompanyLogo
+              companyName={internship.company}
+              applyUrl={internship.applyUrl}
+              logoUrl={internship.logoUrl}
+              initials={internship.companyInitials}
+              accentColor={internship.companyAccent}
+              size="ig"
+            />
             <div>
               <p className="text-[32px] font-extrabold text-[#1C1917] leading-tight">
                 {internship.company}

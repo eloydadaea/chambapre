@@ -21,6 +21,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { CompanyLogo } from '../components/CompanyLogo';
 import { InstagramIcon } from '../components/InstagramIcon';
 import { Mascot } from '../components/Mascot';
 import { buildContactMailto } from '../config/legal';
@@ -169,12 +170,14 @@ export function InternshipDetailPage() {
         <article className="lg:col-span-2 surface-card rounded-3xl p-5 sm:p-8 space-y-7">
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-start gap-4">
-            <div
-              className="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-display font-extrabold text-lg shrink-0 shadow-xs"
-              style={{ backgroundColor: internship.companyAccent || '#047857' }}
-            >
-              {internship.companyInitials}
-            </div>
+            <CompanyLogo
+              companyName={internship.company}
+              applyUrl={internship.applyUrl}
+              logoUrl={internship.logoUrl}
+              initials={internship.companyInitials}
+              accentColor={internship.companyAccent}
+              size="lg"
+            />
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span

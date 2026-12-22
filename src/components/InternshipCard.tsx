@@ -1,6 +1,7 @@
 import { useState, type MouseEvent } from 'react';
 import { ArrowUpRight, Bookmark, Building2, Calendar, Clock, MapPin, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { CompanyLogo } from './CompanyLogo';
 import { usePlan } from '../context/PlanContext';
 import type { Internship } from '../types/internship';
 import {
@@ -58,13 +59,14 @@ export function InternshipCard({ internship, previewOnly = false }: InternshipCa
         {/* Top row: Company avatar + tags + bookmark */}
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-display font-extrabold text-sm tracking-tight shrink-0 shadow-xs"
-              style={{ backgroundColor: internship.companyAccent || '#047857' }}
-              aria-hidden="true"
-            >
-              {internship.companyInitials}
-            </div>
+            <CompanyLogo
+              companyName={internship.company}
+              applyUrl={internship.applyUrl}
+              logoUrl={internship.logoUrl}
+              initials={internship.companyInitials}
+              accentColor={internship.companyAccent}
+              size="md"
+            />
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#44403C] truncate" title={internship.company}>
                 {displayCompany}

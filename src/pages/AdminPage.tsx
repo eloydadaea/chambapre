@@ -25,6 +25,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AdminAuthGate } from '../components/AdminAuthGate';
+import { CompanyLogo } from '../components/CompanyLogo';
 import { ClosingSlide, CoverSlide, InternshipSlide } from '../components/InstagramSlides';
 import { InternshipCard } from '../components/InternshipCard';
 import { usePlan } from '../context/PlanContext';
@@ -1626,12 +1627,14 @@ function AdminDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                     className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className="w-9 h-9 rounded-lg flex items-center justify-center text-white text-xs font-extrabold shrink-0"
-                        style={{ backgroundColor: item.companyAccent }}
-                      >
-                        {item.companyInitials}
-                      </div>
+                      <CompanyLogo
+                        companyName={item.company}
+                        applyUrl={item.applyUrl}
+                        logoUrl={item.logoUrl}
+                        initials={item.companyInitials}
+                        accentColor={item.companyAccent}
+                        size="sm"
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <p className="text-sm font-bold text-[#1C1917] truncate">{item.title}</p>
