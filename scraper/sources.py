@@ -289,9 +289,12 @@ def pick_official_apply_url(urls: Iterable[str], radar_host: str = "") -> str:
         if not u.startswith(("http://", "https://")):
             continue
         host = urlparse(u).netloc.lower()
+        lower_u = u.lower()
         if radar_host and radar_host in host:
             continue
-        if any(skip in host for skip in ("facebook.com", "instagram.com", "tiktok.com", "whatsapp.com", "t.me", "youtube.com")):
+        if any(skip in host for skip in ("facebook.com", "instagram.com", "tiktok.com", "whatsapp.com", "t.me", "youtube.com", "twitter.com", "x.com")):
+            continue
+        if any(skip_path in lower_u for skip_path in ("linkedin.com/company/", "linkedin.com/in/")):
             continue
         cleaned.append(u)
 
@@ -491,9 +494,12 @@ def fetch_radar_items(client: PoliteHttpClient, max_items: int) -> list[RawOffer
                 continue
 
             detail_soup = BeautifulSoup(detail_resp.text, "html.parser")
+            content_root = detail_soup.find("main") or detail_soup.find("article") or detail_soup
+            for tag in content_root(["header", "footer", "nav", "aside"]):
+                tag.decompose()
             outgoing_urls: list[str] = []
             mailto_emails: list[str] = []
-            for link in detail_soup.find_all("a", href=True):
+            for link in content_root.find_all("a", href=True):
                 h = link["href"].strip()
                 if h.lower().startswith("mailto:"):
                     mailto_emails.append(h[7:].split("?")[0].strip())
